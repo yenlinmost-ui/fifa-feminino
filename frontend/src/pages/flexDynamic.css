@@ -14,7 +14,9 @@
   border: 1px solid #e5e7eb;
   border-radius: 8px;
   margin-bottom: 20px;
-  overflow: hidden;
+  /* overflow visible so the dropdown lists can extend beyond the card */
+  overflow: visible;
+  position: relative;
 }
 
 .pf-step-head {
@@ -163,8 +165,15 @@
   border-radius: 6px;
   max-height: 340px;
   overflow-y: auto;
-  z-index: 50;
+  z-index: 1000;
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+}
+
+.pf-select-wrap {
+  position: relative;
+}
+.pf-select-wrap.pf-open {
+  z-index: 1001;
 }
 
 .pf-option {
@@ -285,6 +294,8 @@
   background: #1c7a3a;
   color: #fff;
   padding: 16px 24px;
+  border-bottom-left-radius: 8px;
+  border-bottom-right-radius: 8px;
 }
 
 .pf-total-bar-label {

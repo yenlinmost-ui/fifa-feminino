@@ -43,7 +43,7 @@ function GameSelect({ slotIndex, value, options, disabled, onPick, placeholderTi
   const label = value ? `${value.label} · ${value.shortDate} · ${value.venue}` : "Selecione um jogo";
 
   return (
-    <div className="pf-select-wrap" ref={ref} style={{ position: "relative" }}>
+    <div className={`pf-select-wrap${open ? " pf-open" : ""}`} ref={ref} style={{ position: "relative" }}>
       {placeholderTitle && !value && (
         <div className="pf-select-sub-title">{placeholderTitle}</div>
       )}
