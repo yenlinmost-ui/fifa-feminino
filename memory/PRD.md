@@ -15,6 +15,7 @@ Site multi-páginas sobre ingressos e hospitalidade da Copa do Mundo Feminina FI
 ## Implementado
 - 2026-12-02: Homepage convertida fielmente do HTML (header com countdown, hero com 2 cards, grade de cards de informação, acordeão Passaporte, timeline Flourish inline, mapa Flourish, footer com parceiros). Links externos → `#`, iframes de tracking removidos, imagens extraídas para arquivos locais.
 - 2026-12-02: Card "Hospitalidade" removido (hero com apenas "Pacotes de Ingressos" centralizado); countdown dinâmico regressivo para 24/06/2027 via `useEffect` em HomePage.jsx.
+- 2026-12-02: Página `/ingressos` reconstruída fielmente a partir do HTML enviado pelo usuário (Online ticket sales). Scripts removidos, links externos neutralizados (`href="#"`), `<style>` original preservado, wrapper mobile responsivo (Android/iOS) em `tickets.css` com stacks de coluna única, fontes escaláveis, tap targets ≥ 44px e correção de zoom em inputs iOS. Arquivos: `src/pages/TicketsPage.jsx` (usa `dangerouslySetInnerHTML`), `src/pages/ticketsHtml.js` (~6.8MB com fontes/imagens base64 inline), `src/pages/tickets.css`.
 
 ## Backlog
 - P0: Próximas páginas HTML enviadas pelo usuário (cada uma vira componente + rota)
