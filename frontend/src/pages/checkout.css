@@ -344,3 +344,10 @@ footer,
 .ck-btn[aria-busy="true"] { opacity: 0.9; cursor: wait; }
 .ck-btn-text-loading { opacity: 0.85; }
 @keyframes ck-spin { to { transform: rotate(360deg); } }
+
+/* Checkout: neutral page background so there is no dark strip between content and footer */
+body.ck-checkout-active,
+html.ck-checkout-active,
+.ck-checkout-active #page,
+.ck-checkout-active #page_selection_package,
+.ck-checkout-active #flex-root { background: #fdf4e7 !important; }

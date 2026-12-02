@@ -500,6 +500,16 @@ export default function CheckoutPage() {
 
   // Listen for the SAIR message from the iframe
   useEffect(() => {
+    document.body.classList.add("ck-checkout-active");
+    document.documentElement.classList.add("ck-checkout-active");
+    return () => {
+      document.body.classList.remove("ck-checkout-active");
+      document.documentElement.classList.remove("ck-checkout-active");
+    };
+  }, []);
+
+  // Listen for the SAIR message from the iframe
+  useEffect(() => {
     const onMessage = (ev) => {
       if (ev && ev.data && ev.data.type === "fifa-logout") {
         try { localStorage.removeItem("fifa_user"); } catch (_) { /* ignore */ }
