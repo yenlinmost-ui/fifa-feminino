@@ -479,3 +479,7 @@ backend:
 agent_communication:
   - agent: "testing"
     message: "Admin invoices/reminders backend all pass via /app/backend_test_admin.py. No code modified. Test data left: invoice+checkout_session id 2ab561cb-fb2f-4c9f-9de0-35703ba6f1c8 and email_sends rows (delivered@resend.dev)."
+
+## Testing agent run (admin Vendas refactor, desktop 1440x900)
+- All 7 steps PASS: login+eye toggle, Vendas tab (no ap-seed-20 / ap-clear-demo, ap-send-reminders present), table layout (ap-sales-table, 7 columns, no ap-sales-grid, 4 rows, delivered@resend.dev), search/status filter, reminders toast "Lembretes enviados: 0 · reaproveitados: 2 (de 2 vendas)." and button re-enabled, Dashboard/Atividade/Configurações load, /ingressos and /pacotes/passaporte-arena/belo-horizonte load.
+- Minor: column headers render uppercase via CSS (text-transform), content matches. Public pages log 1 console error: CSP <meta> outside <head> ("policy ignored") - harmless, likely platform-injected. Eye button has no data-testid (uses .ap-pass-eye class).
