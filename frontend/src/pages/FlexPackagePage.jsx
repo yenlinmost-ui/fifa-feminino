@@ -703,12 +703,13 @@ export default function FlexPackagePage() {
           mountNode
         )}
 
-      {cartOpen && (
+      {cartOpen && createPortal(
         <CartDrawer
           items={cartItems}
           onClose={() => setCartOpen(false)}
           onCheckout={goToCheckout}
-        />
+        />,
+        document.body
       )}
 
       {toast && (

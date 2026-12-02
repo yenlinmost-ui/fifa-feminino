@@ -409,8 +409,8 @@ function CartDrawer({ items, onClose, onCheckout }) {
             <span className="pf-cart-foot-total">{formatBRL(total)}</span>
           </div>
           <div className="pf-cart-foot-actions">
-            <button type="button" className="pf-cart-foot-clear" onClick={() => clearCart()} disabled={items.length === 0}>Esvaziar</button>
-            <button type="button" className="pf-cart-foot-checkout" onClick={onCheckout} disabled={items.length === 0}>Finalizar compra</button>
+            <button type="button" className="pf-cart-foot-clear" onClick={() => clearCart()} disabled={items.length === 0} data-testid="pf-cart-clear">Esvaziar</button>
+            <button type="button" className="pf-cart-foot-checkout" onClick={onCheckout} disabled={items.length === 0} data-testid="pf-cart-checkout">Finalizar compra</button>
           </div>
         </div>
       </aside>
@@ -566,7 +566,7 @@ export default function ArenaPackagePage() {
         />,
         mountNode
       )}
-      {cartOpen && (<CartDrawer items={cartItems} onClose={() => setCartOpen(false)} onCheckout={goToCheckout} />)}
+      {cartOpen && createPortal(<CartDrawer items={cartItems} onClose={() => setCartOpen(false)} onCheckout={goToCheckout} />, document.body)}
       {toast && (
         <div className="pf-toast">
           <span className="pf-toast-check">✓</span>

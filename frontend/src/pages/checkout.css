@@ -301,18 +301,20 @@ a.wwc-hosp-img,
 .wwc-hosp-img--wide { display: none !important; }
 
 /* Remove any dark/navy "gap" bar between the content and the FIFA footer. */
-.wwc-separator,
-.wwc-divider,
-.wwc-gap,
-.wwc-bottom-bar,
-.wwc-cta-bar,
-.wwc-cart-bar,
-.pf-cart-foot,
-.pf-cart-float,
-#pf-cart-foot,
-.wwc-sticky-bar,
-.wwc-fixed-bar,
-.wwc-footer-bar { display: none !important; }
+/* Scoped to the checkout page only, to avoid hiding the cart drawer footer
+   on the package pages (.pf-cart-foot). */
+.ck-checkout-active .wwc-separator,
+.ck-checkout-active .wwc-divider,
+.ck-checkout-active .wwc-gap,
+.ck-checkout-active .wwc-bottom-bar,
+.ck-checkout-active .wwc-cta-bar,
+.ck-checkout-active .wwc-cart-bar,
+.ck-checkout-active .pf-cart-foot,
+.ck-checkout-active .pf-cart-float,
+.ck-checkout-active #pf-cart-foot,
+.ck-checkout-active .wwc-sticky-bar,
+.ck-checkout-active .wwc-fixed-bar,
+.ck-checkout-active .wwc-footer-bar { display: none !important; }
 
 /* Page background neutral between content and footer */
 .wwc-page,

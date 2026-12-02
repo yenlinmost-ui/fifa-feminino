@@ -367,3 +367,24 @@ backend:
 agent_communication:
   - agent: "testing"
     message: "Backend email endpoints all pass (16/16 in /app/backend_test.py). No code modified."
+
+## Mobile cart drawer footer fix validation (testing agent)
+frontend:
+  - task: "Botão Finalizar compra no carrinho drawer (pf-cart-checkout) visível em mobile"
+    implemented: true
+    working: false
+    file: "frontend/src/pages/checkout.css (linhas ~310-315), flexDynamic.css"
+    stuck_count: 1
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: false
+        agent: "testing"
+        comment: "FAIL em Arena BH (390 e 393), Brasil e Flex (390). Drawer abre, título CARRINHO (2), itens e linha 'Categoria 2 · 1 inteira · 1 meia · R$' OK, MAS .pf-cart-foot tem computed display:none -> Total/Esvaziar/Finalizar compra invisíveis (is_visible False, bbox None, scroll interno não ajuda). RCA: checkout.css (importado em CheckoutPage.jsx, mas CRA empacota CSS globalmente) contém seletor '.pf-cart-foot, .pf-cart-float, #pf-cart-foot ... { display:none !important }' que vence o display do footer. Fix: remover '.pf-cart-foot' e '#pf-cart-foot' dessa lista em checkout.css (ou escopar por .ck-page). Arena/Brasil drawers não têm data-testid pf-cart-checkout/clear (só Flex tem)."
+agent_communication:
+  - agent: "testing"
+    message: "Fix NÃO funciona: footer do drawer ainda escondido por regra display:none !important em checkout.css. Passos 1-5 (cat, qty, add, toast, drawer título/itens) OK. Nenhum código modificado."
+
+# --- Testing agent (mobile 390x844 re-test: cart drawer "Finalizar compra") ---
+# Arena, Flex, Brasil: pf-cart-checkout visible, bbox x=22,y=785.06,w=331,h=42.94 (bottom 828<=844), text "FINALIZAR COMPRA" (uppercase via CSS), pf-cart-clear visible (y=732), footer shows TOTAL + R$ value, click -> /checkout. elementFromPoint at button center = the button.
+# /checkout regression: .wwc-separator/.wwc-cta-bar etc. not present/hidden, no "Comprar Pacotes" text, stepper + summary render. All PASS. Working: true, needs_retesting: false. Not modified any code.

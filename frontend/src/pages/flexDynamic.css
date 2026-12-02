@@ -759,6 +759,8 @@
   top: 0;
   right: 0;
   bottom: 0;
+  height: 100vh;
+  height: 100dvh;
   width: 420px;
   max-width: 100%;
   background: #fff;
@@ -934,6 +936,11 @@
   border-top: 1px solid #e5e7eb;
   background: #f9fafb;
   flex: 0 0 auto;
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  box-shadow: 0 -8px 20px rgba(10, 16, 51, 0.08);
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
 }
 .pf-cart-foot-row {
   display: flex;
