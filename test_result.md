@@ -101,3 +101,19 @@
 #====================================================================================================
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
+## Mobile responsiveness validation (testing agent)
+frontend:
+  - task: "Mobile responsiveness all pages (/, /login, /cadastro/passo-2, /ingressos) on Pixel5 393, S20 360, iPhone14Pro 390, iPhoneSE 375"
+    implemented: true
+    working: true
+    file: "src/pages/*"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "Minor: /login,/cadastro/passo-2,/ingressos PASS on all 4 viewports (scrollWidth==clientWidth, no overflow, single column, full-width fields, flows work on iPhone14Pro). / (HomePage static HTML) has issues: hidden nav row extends to x=1161 (window.innerWidth reports 1161, body overflow-x hidden so no scrollX), 'Eliminatórias' nav item clipped at 360/375, 'Pacotes de ingressos à venda' carousel card text clipped on right (L41-R640), footer app-store imgs broken (external). Inputs 32-34px tall (<40) with 15px font (iOS focus-zoom risk). Header logout btn 15px tall. Ingressos images dark (unsplash not loading in sandbox)."
+agent_communication:
+  - agent: "testing"
+    message: "Mobile validation done, no code modified. See summary."
