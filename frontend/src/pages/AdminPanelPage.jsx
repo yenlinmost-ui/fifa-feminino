@@ -240,12 +240,48 @@ function StatusCell({ invoice, token, onChanged }) {
 function Invoices({ token }) {
   const [rows, setRows] = useState([]); const [status, setStatus] = useState("all"); const [q, setQ] = useState("");
   const [sending, setSending] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const [toast, setToast] = useState(null);
   const load = useCallback(async () => {
     const params = new URLSearchParams(); if (status !== "all") params.set("status", status); if (q) params.set("q", q);
     const r = await apiFetch(`/admin/invoices?${params}`, token); setRows(r.items || []);
   }, [token, status, q]);
   useEffect(() => { load(); const i = setInterval(load, 4000); return () => clearInterval(i); }, [load]);
+
+  const refreshNow = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await load();
+      setToast({ kind: "ok", text: "Lista atualizada." });
+    } catch (e) {
+      setToast({ kind: "err", text: `Falha ao atualizar: ${e.message}` });
+    } finally {
+      setRefreshing(false);
+      setTimeout(() => setToast(null), 3000);
+    }
+  };
+
+  const clearAll = async () => {
+    if (clearing) return;
+    if (!window.confirm("Tem certeza que deseja LIMPAR TODOS os ingressos? Esta ação não pode ser desfeita.")) return;
+    if (!window.confirm("Confirma? Isso vai apagar TODAS as vendas, eventos e sessões de checkout.")) return;
+    setClearing(true);
+    try {
+      const r = await apiFetch(`/admin/invoices/clear-all`, token, { method: "DELETE" });
+      setToast({
+        kind: "ok",
+        text: `Limpeza concluída: ${r.invoices_removed || 0} venda${(r.invoices_removed||0) === 1 ? "" : "s"}, ${r.events_removed || 0} evento${(r.events_removed||0) === 1 ? "" : "s"} e ${r.sessions_removed || 0} sessão${(r.sessions_removed||0) === 1 ? "" : "ões"} removida${(r.invoices_removed||0) === 1 ? "" : "s"}.`,
+      });
+      await load();
+    } catch (e) {
+      setToast({ kind: "err", text: `Falha ao limpar: ${e.message}` });
+    } finally {
+      setClearing(false);
+      setTimeout(() => setToast(null), 6000);
+    }
+  };
 
   const sendReminders = async () => {
     if (sending) return;
@@ -284,6 +320,26 @@ function Invoices({ token }) {
             title="Dispara um e-mail de lembrete para cada venda pendente"
           >
             {sending ? "Enviando..." : "✉ Enviar lembretes"}
+          </button>
+          <button
+            type="button"
+            className="ap-btn ap-btn-outline"
+            onClick={refreshNow}
+            disabled={refreshing}
+            data-testid="ap-refresh"
+            title="Atualiza a lista agora"
+          >
+            {refreshing ? "Atualizando..." : "↻ Atualizar"}
+          </button>
+          <button
+            type="button"
+            className="ap-btn ap-btn-danger"
+            onClick={clearAll}
+            disabled={clearing || rows.length === 0}
+            data-testid="ap-clear-all"
+            title="Apaga TODAS as vendas (pede confirmação)"
+          >
+            {clearing ? "Limpando..." : "🗑 Limpar ingressos"}
           </button>
         </div>
       </div>

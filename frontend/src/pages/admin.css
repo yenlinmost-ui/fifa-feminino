@@ -162,8 +162,11 @@
 .ap-btn-primary { background: linear-gradient(135deg,#f97316,#ea580c); color: #fff; border: 0; }
 .ap-btn-primary:hover:not(:disabled) { color: #fff; filter: brightness(1.08); }
 .ap-btn-ghost { background: transparent; }
+.ap-btn-danger { background: linear-gradient(135deg,#ef4444,#b91c1c); color: #fff; border: 0; }
+.ap-btn-danger:hover:not(:disabled) { color: #fff; filter: brightness(1.08); }
 .light .ap-btn { background: #fff; color: #0f1232; border: 1px solid #d1d5db; }
 .light .ap-btn-primary { color: #fff; }
+.light .ap-btn-danger { color: #fff; }
 
 .ap-sales-grid {
   display: grid;

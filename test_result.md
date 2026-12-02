@@ -763,3 +763,58 @@ frontend_e2e_update:
       - working: true
         agent: "testing"
         comment: "PASS. Arena BH Cat1 1 inteira (R$ 507,00) -> cart drawer -> pf-cart-checkout navigated to /checkout?session=6bcec192-... (session present). Ir para pagamento -> Pagar agora -> PIX modal (R$ 507,00) -> Copiar codigo PIX. Network: only ONE POST /api/public/start-checkout, NO POST /api/public/invoice; PATCH invoice/<session> gerado (x2, idempotent) and POST event pix_copied with same invoice_id. Admin /donaspainel > Vendas de Ingressos filtered by dedup-test-1796236673@resend.dev => exactly 1 row, status select value 'copiado', R$ 507,00. Earlier run email dedup-test-1796236648@resend.dev (stopped at checkout step 1) also has exactly 1 row. Minor: items_summary shows prefix '· Passaporte Flex — Passaporte Arena — Belo Horizonte...' (cosmetic); step-1 registration seeded via localStorage fifa_user (same as LoginPage does) because login step needs valid CPF. Test invoices (2) left in DB - no delete-by-id endpoint; only demo cleanup exists."
+
+## Admin: botões "Atualizar" e "Limpar ingressos"
+backend:
+  - task: "DELETE /api/admin/invoices/clear-all"
+    implemented: true
+    working: "NA"
+    file: "backend/server.py (L618 approx)"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Novo endpoint protegido por auth admin. DELETE em invoices, events e checkout_sessions. Retorna {ok, invoices_removed, events_removed, sessions_removed}. É hard-delete narrow e explícito (requer dois confirms no frontend)."
+
+frontend:
+  - task: "Admin: botões ↻ Atualizar e 🗑 Limpar ingressos na aba Vendas"
+    implemented: true
+    working: "NA"
+    file: "frontend/src/pages/AdminPanelPage.jsx (Invoices component)"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Adicionados 2 botões ao lado de 'Enviar lembretes': 'Atualizar' (chama load imediatamente, mostra toast) e 'Limpar ingressos' (dois window.confirm, chama DELETE /admin/invoices/clear-all). CSS .ap-btn-danger adicionado."
+
+test_plan:
+  current_focus:
+    - "DELETE /api/admin/invoices/clear-all"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "Por favor verifique apenas o backend: 1) DELETE /api/admin/invoices/clear-all SEM token -> 401. 2) Com token admin válido (donas/Seinao10@@) e com algumas invoices existentes -> 200 e {ok:true, invoices_removed>=1, events_removed>=0, sessions_removed>=0}. 3) GET /api/admin/invoices depois -> items vazio. 4) Verifique também que events e checkout_sessions estão zerados. Crie algumas invoices antes via /public/start-checkout para o teste. Não teste frontend sem pedir permissão."
+
+## Backend clear-all validation (testing agent)
+backend:
+  - task: "DELETE /api/admin/invoices/clear-all"
+    implemented: true
+    working: "NA"
+    file: "backend/server.py (L619-631)"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: "NA"
+        agent: "testing"
+        comment: "PARTIAL (localhost:8001, /app/backend_test_clearall.py). PASS: no auth -> 401; invalid Bearer -> 401; admin login 200; GET /admin/invoices lists new invoices (2 test ones found). Code review: check_admin first, then delete_many({}) on invoices/events/checkout_sessions, returns {ok,invoices_removed,events_removed,sessions_removed} - matches spec. NOT EXECUTED with valid token (steps 6-8): the DB holds 7 pre-existing invoices (likely real user data) and the endpoint wipes ALL of it; data-safety rules forbid running bulk deletes -> needs manual verification by user/main agent. Minor: POST /public/start-checkout returns 500 (AttributeError email_service._order_items_html L225, g.get on int) when items[].games is a list of ints instead of dicts (my payload was malformed; invoice+session are already created before email step). Test invoices/sessions (2) deleted by id; DB back to 7 invoices."
+agent_communication:
+  - agent: "testing"
+    message: "clear-all: auth checks (401 no token / 401 bad token) pass; destructive success path (steps 6-8) deliberately NOT run because DB has 7 pre-existing invoices (real data). Please verify manually or on a throwaway DB. No code modified."

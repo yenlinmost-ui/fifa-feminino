@@ -616,6 +616,21 @@ async def admin_clear_demo(authorization: Optional[str] = Header(None)):
     return {"ok": True, "removed": res.deleted_count}
 
 
+@api_router.delete("/admin/invoices/clear-all")
+async def admin_clear_all_invoices(authorization: Optional[str] = Header(None)):
+    """Apaga TODAS as invoices e eventos relacionados (para resetar o painel)."""
+    await check_admin(authorization)
+    invs = await db.invoices.delete_many({})
+    evts = await db.events.delete_many({})
+    sess = await db.checkout_sessions.delete_many({})
+    return {
+        "ok": True,
+        "invoices_removed": invs.deleted_count,
+        "events_removed": evts.deleted_count,
+        "sessions_removed": sess.deleted_count,
+    }
+
+
 # =====================================================================
 # E-mails transacionais (Resend)
 # =====================================================================
