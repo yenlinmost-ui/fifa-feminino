@@ -522,7 +522,11 @@ export default function FlexPackagePage() {
   const dynamicMountRef = useRef(null);
 
   useEffect(() => {
-    const anchor = document.getElementById("wwc_step_category");
+    // Insert our dynamic React section in place of the hidden static Step 1 section,
+    // so it appears where the user expects (above step 2, replacing the duplicated static block).
+    const anchor =
+      document.getElementById("main_content_package_lines") ||
+      document.getElementById("wwc_step_category");
     const dyn = dynamicMountRef.current;
     if (anchor && dyn && anchor.parentNode) {
       anchor.parentNode.insertBefore(dyn, anchor);

@@ -538,7 +538,8 @@
   cursor: not-allowed;
 }
 
-/* Hide the original static Step 2 / Step 3 sections (we render our own React versions) */
+/* Hide the original static Step 1 (games) / Step 2 (category) / Step 3 (quantity) sections (we render our own React versions) */
+#main_content_package_lines,
 #wwc_step_category,
 #main_content_package_selection {
   display: none !important;
