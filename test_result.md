@@ -698,3 +698,58 @@ backend:
 agent_communication:
   - agent: "testing"
     message: "Admin auth flow verified OK. NOTE: /app/frontend/.env is MISSING (REACT_APP_BACKEND_URL absent) - likely same cause as backend/.env loss; recreate it so the frontend can reach the backend. Tests were run on localhost:8001, not the public URL."
+
+## Checkout duplicate invoice + Telegram status edit fix
+backend:
+  - task: "Checkout dedup + Telegram edit on status change (no new messages)"
+    implemented: true
+    working: "NA"
+    file: "backend/server.py (/public/event L460, /public/invoice L498, /public/invoice/{id} patch L531)"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "User reported: (1) a single checkout was duplicated into 2 invoices in admin 'Vendas de Ingressos', (2) status changes in admin don't update the Telegram message (new ones were being sent). ROOT CAUSE: /public/start-checkout creates an invoice (with telegram_message_id) using session_id as its id; then the frontend StepPayment was ALSO calling /public/invoice, creating a second invoice with a different UUID (and no telegram_message_id) — so status changes on the second invoice could never edit the original Telegram message. FIX: (frontend) CheckoutPage StepPayment now accepts sessionId from ?session= and reuses it as pendingInvoiceId; only falls back to creating a new invoice if no session (plus createdRef to guard React StrictMode double-fire). (backend) Removed the extra sendMessage calls on pix_copied and pix_generated transitions — now only notify_invoice_status_change() runs, which edits the ORIGINAL Telegram message via editMessageText. No schema change."
+
+frontend:
+  - task: "CheckoutPage StepPayment reuses backend session invoice (no duplication)"
+    implemented: true
+    working: "NA"
+    file: "frontend/src/pages/CheckoutPage.jsx (StepPayment L231, Page render L690)"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Pass sessionId=sp.get('session') from CheckoutPage to StepPayment. StepPayment uses it as pendingInvoiceId and skips createInvoice. If no sessionId, createInvoice is called at most once (createdRef)."
+
+test_plan:
+  current_focus:
+    - "Checkout dedup + Telegram edit on status change (no new messages)"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "Please verify (backend only): 1) POST /api/public/start-checkout with email+items creates exactly ONE invoice in admin (telegram_message_id stored if Telegram enabled, but we don't need a real bot token for this test — just confirm the doc shape). 2) PATCH /api/public/invoice/{session_id} with status=gerado should NOT create a new invoice and should NOT emit a new Telegram sendMessage call (only notify_invoice_status_change via editMessageText). 3) POST /api/public/event with type=pix_copied and invoice_id=<session_id> should set status=copiado on the same invoice and only call editMessageText (no new sendMessage). 4) PATCH /api/admin/invoices/{id}/status with Bearer token should also only edit (no new message). Credentials in /app/memory/test_credentials.md (donas/Seinao10@@). Use the full /public/start-checkout flow to generate the invoice_id to test against."
+
+## Backend dedup + status flow validation (testing agent)
+backend:
+  - task: "Checkout dedup + Telegram edit on status change (no new messages)"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "PASS 100% (/app/backend_test_dedup.py, localhost:8001). start-checkout 200 -> exactly 1 invoice, id==session_id, status aguardando. PATCH /public/invoice/{sid} gerado 200 -> still 1, status gerado. POST /public/event pix_copied 200 -> still 1, status copiado. PATCH /admin/invoices/{sid}/status aguardando 200 -> reflected, still 1. Legacy POST /public/invoice 200 (aguardando and gerado), searchable in admin. Telegram disabled: no errors. NOT verified: real editMessageText call (no bot token). Test data (3 invoices, session, events) deleted by id."
+agent_communication:
+  - agent: "testing"
+    message: "Dedup and status flow verified; no code modified. Telegram real edit path not verifiable without a bot token."

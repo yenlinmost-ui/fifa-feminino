@@ -478,10 +478,8 @@ async def public_event(body: EventBody, request: Request):
     # Side-effect on invoices
     if body.type == "pix_copied" and body.invoice_id:
         await db.invoices.update_one({"id": body.invoice_id}, {"$set": {"status": "copiado"}})
+        # Edita a mensagem original no Telegram (não envia nova).
         await notify_invoice_status_change(body.invoice_id)
-        settings = await get_settings()
-        if settings.get("telegram_on_pix_copied"):
-            await send_telegram(settings, f"📋 <b>PIX COPIADO</b>\nValor: R$ {body.amount or 0:.2f}\nInvoice: {body.invoice_id[:8]}")
     elif body.type == "order_confirmed" and body.invoice_id:
         # "order_confirmed" is deprecated; keep as copied (user action)
         await db.invoices.update_one({"id": body.invoice_id}, {"$set": {"status": "copiado"}})
@@ -520,12 +518,8 @@ async def public_invoice(body: InvoiceBody, request: Request):
             "amount": body.amount, "invoice_id": inv["id"], "city": body.city,
             "device": inv["device"], "detail": body.items_summary,
         })
-        settings = await get_settings()
-        if settings.get("telegram_on_pix_generated"):
-            await send_telegram(
-                settings,
-                f"💸 <b>PIX GERADO</b>\nValor: R$ {body.amount:.2f}\nCidade: {body.city or '-'}\nDispositivo: {inv['device']}"
-            )
+        # Edita a mensagem original (não envia uma nova).
+        await notify_invoice_status_change(inv["id"])
     inv.pop("_id", None)
     return inv
 
@@ -537,6 +531,7 @@ async def patch_invoice(invoice_id: str, body: InvoiceStatusBody):
         raise HTTPException(status_code=400, detail="invalid status")
     now = datetime.now(timezone.utc).isoformat()
     await db.invoices.update_one({"id": invoice_id}, {"$set": {"status": body.status}})
+    # Edita a mensagem original (não envia uma nova).
     await notify_invoice_status_change(invoice_id)
     # When transitioning to "gerado", emit the pix_generated event (once)
     if body.status == "gerado":
@@ -550,12 +545,6 @@ async def patch_invoice(invoice_id: str, body: InvoiceStatusBody):
                     "city": inv.get("city"), "device": inv.get("device"),
                     "detail": inv.get("items_summary"),
                 })
-                settings = await get_settings()
-                if settings.get("telegram_on_pix_generated"):
-                    await send_telegram(
-                        settings,
-                        f"💸 <b>PIX GERADO</b>\nValor: R$ {inv.get('amount', 0):.2f}\nCidade: {inv.get('city') or '-'}"
-                    )
     return {"ok": True}
 
 

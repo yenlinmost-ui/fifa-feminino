@@ -228,19 +228,26 @@ function StepSummary({ items, onContinue }) {
 }
 
 /* ---------- Step 2: Pagamento (PIX somente) ---------- */
-function StepPayment({ items, orderNumber, onBack, onConfirmed }) {
+function StepPayment({ items, orderNumber, sessionId, onBack, onConfirmed }) {
   const total = getCartTotal();
   const [pixOpen, setPixOpen] = useState(false);
-  const [pendingInvoiceId, setPendingInvoiceId] = useState(null);
+  // If we already have a server-side session (invoice criada em /public/start-checkout),
+  // reutilizamos esse ID — assim a mesma linha aparece no painel admin e o
+  // telegram_message_id vinculado é preservado.
+  const [pendingInvoiceId, setPendingInvoiceId] = useState(sessionId || null);
+  const createdRef = useRef(false); // evita double-fire do React StrictMode em dev
   const navigate = useNavigate();
 
   const canPay = items.length > 0;
 
-  // Create a PENDING invoice as soon as the user reaches the payment step.
-  // Status: "aguardando". It becomes "gerado" when the PIX code is actually shown,
-  // and "copiado" when the user copies the code.
+  // Only create a brand-new invoice se NÃO temos sessão do backend.
+  // Caso contrário, a linha já existe (status "aguardando") e vamos apenas
+  // promovê-la a "gerado" quando o PIX for exibido.
   useEffect(() => {
+    if (sessionId) return; // já existe invoice no backend
     if (pendingInvoiceId || items.length === 0) return;
+    if (createdRef.current) return;
+    createdRef.current = true;
     (async () => {
       let buyerName = "";
       try {
@@ -257,9 +264,10 @@ function StepPayment({ items, orderNumber, onBack, onConfirmed }) {
         status: "aguardando",
       });
       if (inv?.id) setPendingInvoiceId(inv.id);
+      else createdRef.current = false; // permite retry em caso de falha
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [sessionId]);
 
   return (
     <div className="ck-grid">
@@ -691,6 +699,7 @@ export default function CheckoutPage() {
         <StepPayment
           items={items}
           orderNumber={orderNumber}
+          sessionId={sp.get("session") || null}
           onBack={() => goto(1)}
           onConfirmed={handleConfirmed}
         />
