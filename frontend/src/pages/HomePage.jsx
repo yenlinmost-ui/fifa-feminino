@@ -34,7 +34,15 @@ export default function HomePage() {
     if (btn) {
       e.preventDefault();
       setLoading(true);
-      setTimeout(() => navigate("/login"), 2000);
+      // If the user already has an active session, skip login/registration
+      let hasSession = false;
+      try {
+        hasSession = !!localStorage.getItem("fifa_user");
+      } catch (_) {
+        hasSession = false;
+      }
+      const destination = hasSession ? "/ingressos" : "/login";
+      setTimeout(() => navigate(destination), hasSession ? 600 : 2000);
     }
   };
 

@@ -134,3 +134,59 @@ frontend:
 agent_communication:
   - agent: "testing"
     message: "Cart feature fully verified, no code modified. Test cart cleaned from localStorage."
+
+## Back link + localStorage session + logout validation (testing agent)
+frontend:
+  - task: "CHANGE A: .wwc-back on /pacotes/passaporte-flex navigates to /ingressos"
+    implemented: true
+    working: true
+    file: "src/pages/FlexPackagePage.jsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "PASS. Click on .wwc-back -> URL /ingressos, tickets page rendered (hero 'Copa do Mundo Feminina da FIFA 2027', package cards). Note: literal text 'Comprar pacotes de ingressos' is not on page body (only in header iframe)."
+  - task: "CHANGE B: Home 'Comprar agora' with localStorage fifa_user -> /ingressos; without -> /login"
+    implemented: true
+    working: true
+    file: "src/pages/HomePage.jsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "PASS. With fifa_user -> /ingressos; after removeItem -> loader shown and goes to /login."
+  - task: "Logout 'SAIR' link in header on /ingressos and /pacotes/passaporte-flex"
+    implemented: true
+    working: false
+    file: "src/pages/TicketsPage.jsx, FlexPackagePage.jsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: false
+        agent: "testing"
+        comment: "FAIL on both pages. The 'SAIR' anchor (a.logout) lives INSIDE sandboxed iframe#isolated_header_iframe (srcdoc), not in the React-visible DOM. React onClick handlers (handleClick in TicketsPage/FlexPackagePage using e.target.closest('a')) never receive clicks from inside the iframe. Clicking a.logout via frame_locator: URL stays on the same page and localStorage.fifa_user remains set (no logout, no navigation to /login). Fix: add a script inside the iframe srcdoc (sandbox has allow-scripts) that on click of a.logout calls window.parent.postMessage({type:'fifa-logout'},'*'), and in React add window.addEventListener('message') that removes localStorage fifa_user and navigate('/login'); or attach a click listener on iframe.contentDocument (srcdoc iframes without allow-same-origin in sandbox are opaque-origin, so postMessage is required, or add allow-same-origin to sandbox). Same applies to the 'wwc-back' only if it is within an iframe (it isn't; it works)."
+agent_communication:
+  - agent: "testing"
+    message: "A and B pass. Logout FAILS: SAIR link is inside sandboxed header iframe; React click handlers cannot see it. No code modified."
+
+## Logout fix re-verification (testing agent)
+frontend:
+  - task: "Logout 'SAIR' link in header on /ingressos and /pacotes/passaporte-flex (postMessage fix)"
+    implemented: true
+    working: true
+    file: "src/pages/TicketsPage.jsx, FlexPackagePage.jsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "PASS. a.logout click in iframe -> /login and localStorage fifa_user null on both /ingressos and /pacotes/passaporte-flex. Regressions: 6a .wwc-back -> /ingressos PASS; 6b home card w/ session -> /ingressos PASS; 6c home card w/o session -> /login PASS."
+agent_communication:
+  - agent: "testing"
+    message: "Logout fix verified on both pages; all regressions pass. No code modified. Note: /app/memory/test_credentials.md and frontend/.env absent (not needed; localhost:3000 used per request)."

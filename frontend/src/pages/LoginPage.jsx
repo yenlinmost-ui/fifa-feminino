@@ -172,7 +172,7 @@ export default function LoginPage() {
     if (!allFilled || loading) return;
     // Salva o nome para a próxima etapa / páginas posteriores
     try {
-      sessionStorage.setItem(
+      localStorage.setItem(
         "fifa_user",
         JSON.stringify({
           firstname: form.firstname.trim(),
@@ -182,7 +182,9 @@ export default function LoginPage() {
           language: form.language,
         })
       );
-    } catch (_) {}
+    } catch (_) {
+      /* ignore */
+    }
     setLoading(true);
     setTimeout(() => {
       navigate("/cadastro/passo-2");

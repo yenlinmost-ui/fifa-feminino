@@ -17,7 +17,7 @@ function escapeForHtmlAttribute(s) {
 
 function readUserName() {
   try {
-    const raw = sessionStorage.getItem("fifa_user");
+    const raw = localStorage.getItem("fifa_user");
     if (!raw) return "CONVIDADO";
     const u = JSON.parse(raw);
     const full = `${u.firstname || ""} ${u.lastname || ""}`.trim();
@@ -35,12 +35,36 @@ export default function TicketsPage() {
   // every visitor sees their own name in the header.
   const html = useMemo(() => {
     const userName = escapeForHtmlAttribute(readUserName());
-    return ticketsHtml.split("HIGOR DA SILVA").join(userName);
+    let out = ticketsHtml.split("HIGOR DA SILVA").join(userName);
+    // Inject an onclick on the SAIR link inside the sandboxed iframe's srcdoc so that
+    // clicking it posts a 'fifa-logout' message to the parent page (handled below).
+    out = out.replace(
+      '<a href=# class=&quot;logout fp-menu-item last&quot; style=text-transform:uppercase>SAIR</a>',
+      '<a href=# class=&quot;logout fp-menu-item last&quot; style=text-transform:uppercase onclick=&quot;window.parent.postMessage({type:\'fifa-logout\'},\'*\');return false;&quot;>SAIR</a>'
+    );
+    return out;
   }, []);
 
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
+
+  // Listen for 'fifa-logout' messages posted from the sandboxed header iframe.
+  useEffect(() => {
+    const onMessage = (ev) => {
+      const data = ev && ev.data;
+      if (data && data.type === "fifa-logout") {
+        try {
+          localStorage.removeItem("fifa_user");
+        } catch (_) {
+          /* ignore */
+        }
+        navigate("/login");
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [navigate]);
 
   const handleClick = (e) => {
     const a = e.target.closest("a");
@@ -52,8 +76,10 @@ export default function TicketsPage() {
     if (text === "sair" || text.includes("sair")) {
       e.preventDefault();
       try {
-        sessionStorage.removeItem("fifa_user");
-      } catch (_) {}
+        localStorage.removeItem("fifa_user");
+      } catch (_) {
+        /* ignore */
+      }
       navigate("/login");
       return;
     }
