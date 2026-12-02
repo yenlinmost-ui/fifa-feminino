@@ -1,26 +1,42 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { ticketsHtml } from "./ticketsHtml";
 import "./tickets.css";
 
+function readUserName() {
+  try {
+    const raw = sessionStorage.getItem("fifa_user");
+    if (!raw) return "CONVIDADO";
+    const u = JSON.parse(raw);
+    const full = `${u.firstname || ""} ${u.lastname || ""}`.trim();
+    return (full || "CONVIDADO").toUpperCase();
+  } catch (_) {
+    return "CONVIDADO";
+  }
+}
+
 export default function TicketsPage() {
   const navigate = useNavigate();
 
+  // Replace the hardcoded "HIGOR DA SILVA" from the ingested HTML with the
+  // signed-in user's name (or "CONVIDADO" when none). Done at render time so
+  // every visitor sees their own name in the header.
+  const html = useMemo(() => {
+    const userName = readUserName();
+    return ticketsHtml.split("HIGOR DA SILVA").join(userName);
+  }, []);
+
   useEffect(() => {
-    // Ensure the page starts at the top when navigating in
     window.scrollTo(0, 0);
   }, []);
 
   const handleClick = (e) => {
-    // Intercept all anchor clicks inside the ingested HTML to avoid
-    // navigating away or triggering a hard reload on empty "#" hrefs.
     const a = e.target.closest("a");
     if (!a) return;
 
     const href = a.getAttribute("href") || "";
-
-    // Logout-like shortcut (header has a "sair" / logout button)
     const text = (a.textContent || "").trim().toLowerCase();
+
     if (text === "sair" || text.includes("sair")) {
       e.preventDefault();
       try {
@@ -30,7 +46,6 @@ export default function TicketsPage() {
       return;
     }
 
-    // Any external-ish or empty hash link: swallow click, no page reload
     if (!href || href === "#" || href.startsWith("http") || href.startsWith("//")) {
       e.preventDefault();
     }
@@ -44,7 +59,8 @@ export default function TicketsPage() {
     >
       <div
         className="tickets-page-inner"
-        dangerouslySetInnerHTML={{ __html: ticketsHtml }}
+        data-testid="tickets-user-name-wrap"
+        dangerouslySetInnerHTML={{ __html: html }}
       />
     </div>
   );
