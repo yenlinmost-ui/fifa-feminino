@@ -53,9 +53,31 @@ export default function RegisterStep2() {
     e.preventDefault();
     if (!canSubmit) return;
     setSubmitting(true);
-    setTimeout(() => {
-      navigate("/ingressos");
-    }, 2000);
+
+    // Tenta disparar o e-mail de boas-vindas. Em qualquer falha seguimos o fluxo.
+    (async () => {
+      try {
+        const raw = localStorage.getItem("fifa_user");
+        const user = raw ? JSON.parse(raw) : {};
+        const email = (user?.email || "").trim();
+        if (email) {
+          const base = process.env.REACT_APP_BACKEND_URL || "";
+          await fetch(`${base}/api/public/send-welcome-email`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              email,
+              firstname: (user?.firstname || "").trim(),
+              lastname: (user?.lastname || "").trim(),
+            }),
+          });
+        }
+      } catch (_) {
+        /* silencioso: cadastro não deve travar por falha de e-mail */
+      } finally {
+        navigate("/ingressos");
+      }
+    })();
   };
 
   return (

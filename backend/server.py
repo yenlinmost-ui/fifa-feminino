@@ -501,6 +501,66 @@ async def admin_clear_demo(authorization: Optional[str] = Header(None)):
     return {"ok": True, "removed": res.deleted_count}
 
 
+# =====================================================================
+# E-mails transacionais (Resend)
+# =====================================================================
+from email_service import send_welcome_email, is_valid_email
+
+
+class WelcomeEmailBody(BaseModel):
+    email: str
+    firstname: Optional[str] = ""
+    lastname: Optional[str] = ""
+
+
+@api_router.post("/public/send-welcome-email")
+async def public_send_welcome_email(body: WelcomeEmailBody, request: Request):
+    email = (body.email or "").strip().lower()
+    firstname = (body.firstname or "").strip()[:60]
+
+    if not is_valid_email(email):
+        raise HTTPException(status_code=400, detail="E-mail inválido")
+
+    now = datetime.now(timezone.utc)
+
+    # Rate-limit por e-mail: 1 envio por e-mail a cada 10 minutos
+    recent = await db.email_sends.find_one({
+        "email": email,
+        "kind": "welcome",
+        "ts": {"$gte": (now - timedelta(minutes=10)).isoformat()},
+    })
+    if recent:
+        return {"ok": True, "deduped": True}
+
+    # Rate-limit por IP: no máximo 20 envios por hora
+    ip = request.client.host if request.client else ""
+    if ip:
+        count_hour = await db.email_sends.count_documents({
+            "ip": ip,
+            "ts": {"$gte": (now - timedelta(hours=1)).isoformat()},
+        })
+        if count_hour >= 20:
+            raise HTTPException(status_code=429, detail="Muitas requisições. Tente novamente mais tarde.")
+
+    email_id = await send_welcome_email(to=email, firstname=firstname)
+
+    await db.email_sends.insert_one({
+        "id": str(uuid.uuid4()),
+        "kind": "welcome",
+        "email": email,
+        "firstname": firstname,
+        "lastname": (body.lastname or "").strip()[:60],
+        "ip": ip,
+        "ts": now.isoformat(),
+        "provider_id": email_id,
+        "ok": bool(email_id),
+    })
+
+    if not email_id:
+        raise HTTPException(status_code=502, detail="Falha ao enviar e-mail")
+    return {"ok": True, "id": email_id}
+
+
 app.include_router(api_router)
 
 app.add_middleware(
