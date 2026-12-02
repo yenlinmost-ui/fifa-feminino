@@ -222,7 +222,6 @@ function Invoices({ token }) {
           <option value="aguardando">Aguardando</option>
           <option value="gerado">Gerado</option>
           <option value="copiado">Copiado</option>
-          <option value="pago">Pago</option>
         </select>
       </div>
       {rows.length === 0 ? (

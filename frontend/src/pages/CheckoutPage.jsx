@@ -14,7 +14,7 @@ import {
 } from "./cartStore";
 import { formatBRL } from "./flexGames";
 import "./checkout.css";
-import { createInvoice, trackEvent, fetchPixSettings } from "./analytics";
+import { createInvoice, updateInvoiceStatus, trackEvent, fetchPixSettings } from "./analytics";
 
 /* ---------- helpers ---------- */
 function randomOrderNumber() {
@@ -230,9 +230,35 @@ function StepSummary({ items, onContinue }) {
 function StepPayment({ items, orderNumber, onBack, onConfirmed }) {
   const total = getCartTotal();
   const [pixOpen, setPixOpen] = useState(false);
+  const [pendingInvoiceId, setPendingInvoiceId] = useState(null);
   const navigate = useNavigate();
 
   const canPay = items.length > 0;
+
+  // Create a PENDING invoice as soon as the user reaches the payment step.
+  // Status: "aguardando". It becomes "gerado" when the PIX code is actually shown,
+  // and "copiado" when the user copies the code.
+  useEffect(() => {
+    if (pendingInvoiceId || items.length === 0) return;
+    (async () => {
+      let buyerName = "";
+      try {
+        const u = JSON.parse(localStorage.getItem("fifa_user") || "null");
+        buyerName = u?.name || u?.fullName || u?.email || "";
+      } catch (_) { /* ignore */ }
+      const cityHint = items[0]?.games?.[0]?.venue || "";
+      const summary = items.map(it => `${it.packageName || ""} · ${it.category?.name || ""} x${(it.qtyFull||0)+(it.qtyHalf||0)}`).join("; ");
+      const inv = await createInvoice({
+        buyer_name: buyerName,
+        amount: total,
+        city: cityHint,
+        items_summary: summary,
+        status: "aguardando",
+      });
+      if (inv?.id) setPendingInvoiceId(inv.id);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="ck-grid">
@@ -304,6 +330,7 @@ function StepPayment({ items, orderNumber, onBack, onConfirmed }) {
       {pixOpen && (
         <PixModal
           amount={total}
+          invoiceId={pendingInvoiceId}
           onClose={() => setPixOpen(false)}
           onBackToCart={() => { setPixOpen(false); navigate("/ingressos"); }}
           cityHint={(items[0]?.games?.[0]?.venue || "")}
@@ -315,9 +342,9 @@ function StepPayment({ items, orderNumber, onBack, onConfirmed }) {
 }
 
 /* ---------- PIX modal ---------- */
-function PixModal({ amount, onClose, cityHint, itemsSummary }) {
+function PixModal({ amount, onClose, cityHint, itemsSummary, invoiceId: pendingId }) {
   const [pixSettings, setPixSettings] = useState(null);
-  const [invoiceId, setInvoiceId] = useState(null);
+  const [invoiceId, setInvoiceId] = useState(pendingId || null);
 
   useEffect(() => {
     (async () => {
@@ -336,25 +363,13 @@ function PixModal({ amount, onClose, cityHint, itemsSummary }) {
     );
   }, [pixSettings, amount]);
 
-  // Create invoice once (when code is ready) so dashboard sees it
+  // When the PIX code is actually generated, move the pending invoice to "gerado".
   useEffect(() => {
-    if (!code || invoiceId) return;
+    if (!code || !invoiceId) return;
     (async () => {
-      let buyerName = "";
-      try {
-        const u = JSON.parse(localStorage.getItem("fifa_user") || "null");
-        buyerName = u?.name || u?.fullName || u?.email || "";
-      } catch (_) { /* ignore */ }
-      const inv = await createInvoice({
-        buyer_name: buyerName,
-        amount,
-        city: cityHint || pixSettings?.beneficiary_city || "",
-        items_summary: itemsSummary || "",
-        pix_code: code,
-      });
-      if (inv?.id) setInvoiceId(inv.id);
+      await updateInvoiceStatus(invoiceId, "gerado");
     })();
-  }, [code, amount, cityHint, pixSettings, itemsSummary, invoiceId]);
+  }, [code, invoiceId]);
   const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=0&data=${encodeURIComponent(code)}`;
 
   const [secondsLeft, setSecondsLeft] = useState(15 * 60); // 15 min

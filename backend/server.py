@@ -96,6 +96,7 @@ class InvoiceBody(BaseModel):
     device: Optional[str] = None
     items_summary: Optional[str] = None
     pix_code: Optional[str] = None
+    status: Optional[str] = None  # aguardando | gerado | copiado
 
 
 class InvoiceStatusBody(BaseModel):
@@ -356,7 +357,8 @@ async def public_event(body: EventBody, request: Request):
         if settings.get("telegram_on_pix_copied"):
             await send_telegram(settings, f"📋 <b>PIX COPIADO</b>\nValor: R$ {body.amount or 0:.2f}\nInvoice: {body.invoice_id[:8]}")
     elif body.type == "order_confirmed" and body.invoice_id:
-        await db.invoices.update_one({"id": body.invoice_id}, {"$set": {"status": "pago"}})
+        # "order_confirmed" is deprecated; keep as copied (user action)
+        await db.invoices.update_one({"id": body.invoice_id}, {"$set": {"status": "copiado"}})
 
     if body.type == "page_view":
         settings = await get_settings()
@@ -381,27 +383,51 @@ async def public_invoice(body: InvoiceBody, request: Request):
         "device": body.device or _device_from_ua(ua),
         "items_summary": body.items_summary or "",
         "pix_code": body.pix_code or "",
-        "status": "gerado",
+        "status": body.status if body.status in ("aguardando", "gerado", "copiado") else "aguardando",
     }
     await db.invoices.insert_one(inv)
-    await db.events.insert_one({
-        "id": str(uuid.uuid4()), "ts": now, "type": "pix_generated",
-        "amount": body.amount, "invoice_id": inv["id"], "city": body.city,
-        "device": inv["device"], "detail": body.items_summary,
-    })
-    settings = await get_settings()
-    if settings.get("telegram_on_pix_generated"):
-        await send_telegram(
-            settings,
-            f"💸 <b>PIX GERADO</b>\nValor: R$ {body.amount:.2f}\nCidade: {body.city or '-'}\nDispositivo: {inv['device']}"
-        )
+    # Only emit "pix_generated" event when the actual code is created (status=gerado)
+    if inv["status"] == "gerado":
+        await db.events.insert_one({
+            "id": str(uuid.uuid4()), "ts": now, "type": "pix_generated",
+            "amount": body.amount, "invoice_id": inv["id"], "city": body.city,
+            "device": inv["device"], "detail": body.items_summary,
+        })
+        settings = await get_settings()
+        if settings.get("telegram_on_pix_generated"):
+            await send_telegram(
+                settings,
+                f"💸 <b>PIX GERADO</b>\nValor: R$ {body.amount:.2f}\nCidade: {body.city or '-'}\nDispositivo: {inv['device']}"
+            )
     inv.pop("_id", None)
     return inv
 
 
 @api_router.patch("/public/invoice/{invoice_id}")
 async def patch_invoice(invoice_id: str, body: InvoiceStatusBody):
+    valid = {"aguardando", "gerado", "copiado"}
+    if body.status not in valid:
+        raise HTTPException(status_code=400, detail="invalid status")
+    now = datetime.now(timezone.utc).isoformat()
     await db.invoices.update_one({"id": invoice_id}, {"$set": {"status": body.status}})
+    # When transitioning to "gerado", emit the pix_generated event (once)
+    if body.status == "gerado":
+        exists = await db.events.find_one({"invoice_id": invoice_id, "type": "pix_generated"})
+        if not exists:
+            inv = await db.invoices.find_one({"id": invoice_id}, {"_id": 0})
+            if inv:
+                await db.events.insert_one({
+                    "id": str(uuid.uuid4()), "ts": now, "type": "pix_generated",
+                    "amount": inv.get("amount"), "invoice_id": invoice_id,
+                    "city": inv.get("city"), "device": inv.get("device"),
+                    "detail": inv.get("items_summary"),
+                })
+                settings = await get_settings()
+                if settings.get("telegram_on_pix_generated"):
+                    await send_telegram(
+                        settings,
+                        f"💸 <b>PIX GERADO</b>\nValor: R$ {inv.get('amount', 0):.2f}\nCidade: {inv.get('city') or '-'}"
+                    )
     return {"ok": True}
 
 
@@ -430,7 +456,7 @@ _DEMO_PACKAGES = [
     ("Passaporte Arena · Arena Fonte Nova", ["Salvador"]),
 ]
 _DEMO_CATEGORIES = [("Cat 1", 1500), ("Cat 2", 900), ("Cat 3", 450), ("Cadeirante", 300)]
-_DEMO_STATUSES = ["aguardando", "gerado", "copiado", "pago"]
+_DEMO_STATUSES = ["aguardando", "gerado", "copiado"]
 _DEMO_DEVICES = ["Desktop", "Mobile", "Tablet"]
 
 
