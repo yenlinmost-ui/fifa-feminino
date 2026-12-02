@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { flexHtml } from "./flexHtml";
 import "./tickets.css";
+import MobileLogoutButton from "../components/MobileLogoutButton";
 import "./flex.css";
 import "./flexDynamic.css";
 import {
@@ -709,6 +710,7 @@ export default function CheckoutPage() {
     <div data-testid="checkout-page" onClick={handleClick} onSubmit={(e) => e.preventDefault()}>
       <div dangerouslySetInnerHTML={innerHtml} />
       {mountNode && createPortal(content, mountNode)}
+      <MobileLogoutButton />
     </div>
   );
 }

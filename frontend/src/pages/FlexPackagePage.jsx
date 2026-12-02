@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { flexHtml } from "./flexHtml";
 import "./tickets.css";
+import MobileLogoutButton from "../components/MobileLogoutButton";
 import "./flex.css";
 import "./flexDynamic.css";
 import { FLEX_GAMES, CATEGORIES, formatBRL } from "./flexGames";
@@ -718,6 +719,7 @@ export default function FlexPackagePage() {
           {toast}
         </div>
       )}
+      <MobileLogoutButton />
     </div>
   );
 }

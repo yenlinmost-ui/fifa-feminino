@@ -1,3 +1,4 @@
+import re
 import asyncio
 from contextlib import suppress
 from fastapi import FastAPI, APIRouter, Query, HTTPException, Header, Request
@@ -23,8 +24,12 @@ mongo_url = os.environ.get('MONGO_URL', 'mongodb://localhost:27017')
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ.get('DB_NAME', 'fifa_feminino')]
 
-ADMIN_USER = "Donas"
-ADMIN_PASS = "Seinao10@@"
+ADMIN_USER = os.environ.get("ADMIN_USER") or ""
+ADMIN_PASS = os.environ.get("ADMIN_PASS") or ""
+if not ADMIN_USER or not ADMIN_PASS:
+    logging.getLogger(__name__).warning(
+        "ADMIN_USER/ADMIN_PASS não configurados no .env — endpoint /admin/login ficará inacessível"
+    )
 
 INDEXES: dict[str, list[IndexModel]] = {
     "status_checks": [
@@ -281,6 +286,8 @@ async def get_status_checks(limit: int = Query(20, ge=1, le=100)):
 async def admin_login(body: LoginBody):
     user = (body.username or "").strip()
     pw = (body.password or "").strip()
+    if not ADMIN_USER or not ADMIN_PASS:
+        raise HTTPException(status_code=503, detail="Admin não configurado no servidor")
     if user.lower() != ADMIN_USER.lower() or pw != ADMIN_PASS:
         raise HTTPException(status_code=401, detail="Credenciais inválidas")
     token = secrets.token_urlsafe(32)
@@ -360,18 +367,20 @@ async def admin_stats(authorization: Optional[str] = Header(None)):
 
 # ---- Admin invoices ----
 @api_router.get("/admin/invoices")
-async def admin_invoices(status: Optional[str] = None, q: Optional[str] = None, limit: int = 50,
+async def admin_invoices(status: Optional[str] = None, q: Optional[str] = None,
+                          limit: int = Query(50, ge=1, le=200),
                           authorization: Optional[str] = Header(None)):
     await check_admin(authorization)
     query: Dict[str, Any] = {}
     if status and status != "all":
         query["status"] = status
     if q:
+        q_safe = re.escape(q)
         query["$or"] = [
-            {"buyer_name": {"$regex": q, "$options": "i"}},
-            {"document": {"$regex": q, "$options": "i"}},
-            {"items_summary": {"$regex": q, "$options": "i"}},
-            {"email": {"$regex": q, "$options": "i"}},
+            {"buyer_name": {"$regex": q_safe, "$options": "i"}},
+            {"document": {"$regex": q_safe, "$options": "i"}},
+            {"items_summary": {"$regex": q_safe, "$options": "i"}},
+            {"email": {"$regex": q_safe, "$options": "i"}},
         ]
     rows = await db.invoices.find(query, {"_id": 0}).sort("ts", -1).limit(limit).to_list(limit)
     return {"items": rows, "count": len(rows)}
@@ -395,7 +404,7 @@ async def admin_set_invoice_status(invoice_id: str, body: InvoiceStatusBody,
 
 # ---- Admin activity ----
 @api_router.get("/admin/activity")
-async def admin_activity(limit: int = 50, authorization: Optional[str] = Header(None)):
+async def admin_activity(limit: int = Query(50, ge=1, le=200), authorization: Optional[str] = Header(None)):
     await check_admin(authorization)
     rows = await db.events.find({}, {"_id": 0}).sort("ts", -1).limit(limit).to_list(limit)
     return {"items": rows}
@@ -862,32 +871,43 @@ async def public_get_checkout_session(session_id: str):
 async def admin_send_reminders(authorization: Optional[str] = Header(None)):
     await check_admin(authorization)
     now = datetime.now(timezone.utc)
-    # Pega invoices não-pagas, com e-mail. Limite de 500 por chamada.
+    # Pega invoices não-pagas, com e-mail. Limite de 100 por chamada
+    # (evita timeout do ingress quando há muitas vendas pendentes).
     invoices = await db.invoices.find(
         {"email": {"$exists": True, "$ne": ""}, "status": {"$ne": "copiado"}, "demo": {"$ne": True}},
         {"_id": 0}
-    ).sort("ts", -1).limit(500).to_list(500)
+    ).sort("ts", -1).limit(100).to_list(100)
+
+    if not invoices:
+        return {"ok": True, "found": 0, "sent": 0, "deduped": 0, "failed": 0}
+
+    # ---- Batch lookups para evitar N+1 ----
+    invoice_ids = [inv.get("id") for inv in invoices if inv.get("id")]
+    session_ids = [inv.get("session_id") or inv.get("id") for inv in invoices if (inv.get("session_id") or inv.get("id"))]
+    cutoff = (now - timedelta(minutes=60)).isoformat()
+
+    recent_docs = await db.email_sends.find(
+        {"kind": "reminder", "invoice_id": {"$in": invoice_ids}, "ts": {"$gte": cutoff}},
+        {"_id": 0, "invoice_id": 1},
+    ).to_list(length=len(invoice_ids) + 10)
+    recent_ids = {d["invoice_id"] for d in recent_docs if d.get("invoice_id")}
+
+    sessions = await db.checkout_sessions.find(
+        {"id": {"$in": session_ids}}, {"_id": 0, "ip": 0}
+    ).to_list(length=len(session_ids) + 10)
+    sessions_by_id = {s["id"]: s for s in sessions if s.get("id")}
 
     sent, deduped, failed = 0, 0, 0
+    bulk_sends = []
     for inv in invoices:
         email = (inv.get("email") or "").strip().lower()
         if not is_valid_email(email):
             continue
         session_id = inv.get("session_id") or inv.get("id")
-        # Dedupe: não reenviar lembrete pra mesma invoice em menos de 60 min.
-        recent = await db.email_sends.find_one({
-            "email": email,
-            "kind": "reminder",
-            "invoice_id": inv.get("id"),
-            "ts": {"$gte": (now - timedelta(minutes=60)).isoformat()},
-        })
-        if recent:
+        if inv.get("id") in recent_ids:
             deduped += 1
             continue
-        # Busca items da checkout_session (se existir) para template rico
-        session_doc = None
-        if session_id:
-            session_doc = await db.checkout_sessions.find_one({"id": session_id}, {"_id": 0, "ip": 0})
+        session_doc = sessions_by_id.get(session_id) if session_id else None
         items = (session_doc or {}).get("items") or []
         order_number = (session_doc or {}).get("order_number") or inv.get("order_number") or inv.get("id", "")[:8]
         pay_link = f"{PUBLIC_APP_URL}/checkout?session={session_id}" if (PUBLIC_APP_URL and session_id) else f"{PUBLIC_APP_URL}/checkout"
@@ -900,7 +920,7 @@ async def admin_send_reminders(authorization: Optional[str] = Header(None)):
             total=float(inv.get("amount") or 0),
             pay_link=pay_link,
         )
-        await db.email_sends.insert_one({
+        bulk_sends.append({
             "id": str(uuid.uuid4()),
             "kind": "reminder",
             "email": email,
@@ -914,6 +934,8 @@ async def admin_send_reminders(authorization: Optional[str] = Header(None)):
             sent += 1
         else:
             failed += 1
+    if bulk_sends:
+        await db.email_sends.insert_many(bulk_sends)
     return {
         "ok": True,
         "found": len(invoices),

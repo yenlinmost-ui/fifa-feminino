@@ -477,6 +477,60 @@ agent_communication:
   - agent: "main"
     message: "TELEGRAM: revisão do fluxo. O bug reportado 'não funciona' era porque o toggle MASTER 'Notificações ativas' estava DESLIGADO na captura de tela. Além disso, implementamos: (1) nova notificação disparada no momento em que o card de venda é criado (start-checkout), com Nome/E-mail/Valor/Dispositivo/Status — SEM o pacote; (2) o telegram_message_id é gravado na invoice; (3) quando o status muda (via PATCH /public/invoice/{id}, POST /public/event pix_copied/order_confirmed, ou novo PATCH /admin/invoices/{id}/status), a MESMA mensagem é EDITADA via editMessageText — não é enviada nova. Admin: novo toggle 'Notificar nova venda' e dropdown de status editável na tabela. CRÍTICO: validar que o fluxo não quebra quando o Telegram recusa (token inválido / network error): endpoints devem retornar sucesso normal, apenas sem gravar message_id."
 
+## Validação mobile final + fixes pré-VPS (main agent)
+frontend:
+  - task: "Fix: overflow horizontal da Home no mobile (nav residual FIFA)"
+    implemented: true
+    working: true
+    file: "frontend/src/App.css"
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "Validado Pixel5 393x851: scrollWidth==innerWidth (393). Nav .top-menu_hiddenTopMenu e .navigation-bar_menuContainer com display:none em <=1023px. Imagens GooglePlayStore/AppleAppStore (sem src) escondidas."
+  - task: "Fix: overflow horizontal no /donaspainel (.ap-tabs scroll)"
+    implemented: true
+    working: true
+    file: "frontend/src/pages/admin.css, App.css"
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: ".ap-tabs agora tem overflow-x:auto. scrollWidth==393 em todas as abas (dashboard/invoices/activity/settings)."
+  - task: "Fix: botão SAIR mobile — novo componente MobileLogoutButton"
+    implemented: true
+    working: true
+    file: "frontend/src/components/MobileLogoutButton.jsx, Flex/Brazil/Arena/Checkout/TicketsPage.jsx"
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "FAB '↩ Sair' visível em /ingressos e nas 3 páginas de pacote e checkout. Clique leva pra /login e limpa fifa_user. data-testid='mobile-logout-fab'."
+backend:
+  - task: "Fix: busca admin com caracteres regex (ex: +)"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "re.escape(q) aplicado em admin_invoices. Busca por 'delivered+plusbug' retorna a linha corretamente."
+  - task: "Deploy-readiness: remover ADMIN_USER/ADMIN_PASS hardcoded + N+1 em send-reminders"
+    implemented: true
+    working: true
+    file: "backend/server.py, backend/.env"
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "ADMIN_USER/ADMIN_PASS agora vêm só do env (sem fallback — admin_login retorna 503 se não configurado). send-reminders faz 2 queries batch (email_sends.find+checkout_sessions.find) e 1 insert_many — elimina N+1. Cap reduzido para 100 por chamada (evita timeout). Query limits capped com le=200 em admin_invoices/admin_activity. /app/DEPLOY.md criado com instruções pra VPS."
+
+test_plan:
+  current_focus: []
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "VALIDAÇÃO MOBILE FINAL — os 4 bugs reportados (overflow home, overflow admin, logout inacessível, busca com +) foram corrigidos e revalidados pelo testing agent (5/5 checks passaram em Pixel5 393x851). Links externos: nenhum (todos os href restantes são '#' ou internos). App pronto para deploy (DEPLOY.md criado). Pré-produção: deployment_agent identificou blockers e warnings que foram corrigidos (admin creds via env, N+1 batch em send-reminders, limites de query). ENV pendente do usuário na VPS: RESEND_API_KEY precisa estar configurada; .env files não vão pro git (padrão de segurança). Próximo passo: usuário salva no GitHub pelo botão 'Save to Github' do chat e configura .env na VPS seguindo DEPLOY.md."
+
 ## Backend e-mail Resend validation (testing agent)
 backend:
   - task: "POST /api/public/send-welcome-email (re-validate)"
@@ -574,3 +628,56 @@ backend:
 agent_communication:
   - agent: "testing"
     message: "Telegram backend flow all pass; no code modified. Success-path (valid token message_id save + editMessageText) unverified, needs real bot token."
+
+## Final mobile validation pré-produção (testing agent) — Android 393x851 + iOS-UA 390x844 (chromium emulation, WebKit not used)
+frontend:
+  - task: "Mobile final: Home '/' horizontal overflow"
+    implemented: true
+    working: true
+    file: "src/pages/home.css / homeHtml.js (nav.top-menu_hiddenTopMenu, div.navigation-bar_menuContainer)"
+    stuck_count: 1
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: false
+        agent: "testing"
+        comment: "Android+iOS: documentElement.scrollWidth/innerWidth=1161 vs screen 393/390. Culprit: absolute nav.top-menu_hiddenTopMenu (right=1253) + .navigation-bar_menuContainer (right=1161), svg rect right=1361. body overflow-x:hidden but html visible -> visualViewport can be panned (pageLeft 300 after wheel). Visual render looks OK at first paint (mobile layout) but page is pannable sideways. Also 2 broken imgs (GooglePlayStore/AppleAppStore, no src, footer). 'Compre agora' visible (bbox 56,634)."
+  - task: "Mobile final: Admin /donaspainel horizontal overflow (dashboard+Vendas)"
+    implemented: true
+    working: true
+    file: "src/pages/admin.css (.ap-tabs / .ap-topbar buttons)"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: false
+        agent: "testing"
+        comment: "Android+iOS: after login scrollWidth=560 vs 393/390. Culprit: .ap-tabs nav buttons (scrollWidth 536 > clientWidth 345, overflow-x visible) -> add overflow-x:auto on .ap-tabs. Vendas table itself OK: .ap-table-wrap overflow-x:auto, table 926px scrolls inside wrap. Login view OK. F4 PASS (status select aguardando->gerado persists after 6.5s poll and after reload). Minor: search 'delivered+mobiletest' returns 0 (+ in email probably unescaped regex in backend q filter); search 'mobiletest' works."
+  - task: "Mobile final: header SAIR (logout) in FIFA iframe not reachable on mobile"
+    implemented: true
+    working: true
+    file: "src/pages/ticketsHtml.js / flexHtml.js header iframe srcdoc (fp-menu-items display:none, burger_menu.sf-hidden display:none)"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+      - working: false
+        agent: "testing"
+        comment: "At 393/390 the header iframe (70px tall) shows only FIFA+WWC logos; a.logout is 0x0 (.fp-menu-items display:none) and hamburger is hidden (sf-hidden). Real users cannot tap SAIR on mobile (Playwright click fails 'Element is not visible'). Programmatic click works -> /login + fifa_user cleared. Same for user name / COMPRAR PACOTES."
+  - task: "Mobile final: other pages & flows"
+    implemented: true
+    working: true
+    file: "pages/*"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "PASS Android+iOS: /login, /cadastro/passo-2, /ingressos (9 other cards + brazil), flex, brasil, arena BH, drawer (pf-cart-checkout bbox bottom<=viewport), /checkout step1 (Ir para o pagamento visible; no button literally named 'Continuar' - it is 'Ir para o pagamento'/'Continuar comprando'): no overflow, no console errors (only CSP meta ignored), no broken imgs, add/checkout buttons in viewport. F1 cadastro->/ingressos PASS, F2 Arena Rio cat2+1 inteira -> toast -> drawer -> /checkout with item PASS, F4 PASS. External <a> links: NONE in any page (all hrefs are # or internal); '#' links count per page: /44, login 2, passo2 4, ingressos 23, flex 21, brasil 20, arena 20, checkout 20, admin 0. Test data created: invoices higor@test.com (status set to gerado) and delivered+mobiletest@resend.dev (aguardando); welcome email sent to delivered+mobiletest@resend.dev."
+agent_communication:
+  - agent: "testing"
+    message: "Final mobile validation done. Fails: Home overflow (1161), Admin overflow (560, .ap-tabs), SAIR unreachable on mobile. Everything else passes. No code modified."
+
+  - agent: "testing"
+    message: "RE-TEST mobile 393x851 (chromium emulation): A PASS (scrollWidth 393, no unclipped element >innerWidth+5, store imgs display:none; only carousel children extend beyond but are clipped by carousel), B PASS (scrollWidth 393 in all 4 tabs, .ap-tabs overflow-x:auto), C PASS (mobile-logout-fab visible at top-right on /ingressos, flex, arena BH, brasil; click -> /login and fifa_user null), D PASS (delivered+plusbug search returns 1 row; test invoice delivered+plusbug@resend.dev created, session f6dd9da7...), E PASS (pf-cart-checkout visible, enabled, click -> /checkout; drawer opens via cart FAB .wwf-cart after add-to-cart). No code modified."

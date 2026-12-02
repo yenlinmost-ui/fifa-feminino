@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { ticketsHtml } from "./ticketsHtml";
+import MobileLogoutButton from "../components/MobileLogoutButton";
 import "./tickets.css";
 
 function escapeForHtmlAttribute(s) {
@@ -150,6 +151,7 @@ export default function TicketsPage() {
         data-testid="tickets-user-name-wrap"
         dangerouslySetInnerHTML={{ __html: html }}
       />
+      <MobileLogoutButton />
     </div>
   );
 }

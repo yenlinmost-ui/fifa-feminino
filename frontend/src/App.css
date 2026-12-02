@@ -32,3 +32,65 @@
         transform: rotate(360deg);
     }
 }
+
+/* === FIX: overflow horizontal global no mobile === */
+html, body {
+  overflow-x: hidden;
+}
+@media (max-width: 1023px) {
+  html {
+    overflow-x: clip;
+  }
+  /* Nav residual do HTML original da FIFA (ancoras right:-xxxx) */
+  nav[class*="top-menu_hiddenTopMenu"],
+  div[class*="navigation-bar_menuContainer"] {
+    display: none !important;
+  }
+  /* Imagens quebradas do rodapé (app stores sem src) */
+  img[alt="GooglePlayStore"],
+  img[alt="AppleAppStore"],
+  img[alt="Google Play Store"],
+  img[alt="Apple App Store"] {
+    display: none !important;
+  }
+}
+
+/* === FIX: tabs do painel admin rolam no mobile === */
+.ap-tabs {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.ap-tabs::-webkit-scrollbar { display: none; }
+
+/* === Botão SAIR flutuante mobile (header FIFA é iframe sandboxed sem menu no mobile) === */
+.mobile-logout-fab {
+  display: none;
+}
+@media (max-width: 1023px) {
+  .mobile-logout-fab {
+    display: inline-flex;
+    position: fixed;
+    top: 10px;
+    right: 10px;
+    z-index: 9000;
+    align-items: center;
+    gap: 6px;
+    background: rgba(255, 255, 255, 0.92);
+    color: #0a1033;
+    border: 1px solid rgba(10, 16, 51, 0.12);
+    border-radius: 999px;
+    padding: 8px 14px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+    text-decoration: none;
+  }
+  .mobile-logout-fab:active { transform: scale(0.96); }
+  /* No painel admin não precisa (admin tem botão Sair próprio) */
+  .ck-checkout-active .mobile-logout-fab { top: 70px; }
+}

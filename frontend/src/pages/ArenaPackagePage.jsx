@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useNavigate, useParams } from "react-router-dom";
 import { flexHtml } from "./flexHtml";
 import "./tickets.css";
+import MobileLogoutButton from "../components/MobileLogoutButton";
 import "./flex.css";
 import "./flexDynamic.css";
 import { formatBRL } from "./flexGames";
@@ -573,6 +574,7 @@ export default function ArenaPackagePage() {
           {toast}
         </div>
       )}
+      <MobileLogoutButton />
     </div>
   );
 }
