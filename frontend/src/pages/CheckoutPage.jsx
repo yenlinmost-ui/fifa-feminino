@@ -21,11 +21,54 @@ function randomOrderNumber() {
   return "2027-" + Math.floor(1_000_000 + Math.random() * 9_000_000).toString();
 }
 
+function _pixSanitize(s, max) {
+  return String(s || "")
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^A-Za-z0-9 ]/g, "")
+    .toUpperCase().trim().slice(0, max);
+}
+function _pixTlv(id, value) {
+  const v = String(value);
+  const len = v.length.toString().padStart(2, "0");
+  return `${id}${len}${v}`;
+}
+function _pixCrc16(payload) {
+  let crc = 0xFFFF;
+  for (let i = 0; i < payload.length; i++) {
+    crc ^= payload.charCodeAt(i) << 8;
+    for (let j = 0; j < 8; j++) {
+      if (crc & 0x8000) crc = ((crc << 1) ^ 0x1021) & 0xFFFF;
+      else crc = (crc << 1) & 0xFFFF;
+    }
+  }
+  return crc.toString(16).toUpperCase().padStart(4, "0");
+}
+
 function randomPixCode(amount, pixKey = "", beneficiary = "FIFA WWC 2027", city = "SAO PAULO") {
-  const amt = Math.round(amount * 100).toString().padStart(4, "0");
-  const txid = Math.random().toString(36).slice(2, 12).toUpperCase();
-  const key = pixKey || `pix.fifa2027.com/orders/${txid}`;
-  return `00020101021226900014br.gov.bcb.pix2568${key}52040000530398654${amt.length.toString().padStart(2,"0")}${amt}5802BR59${beneficiary.length.toString().padStart(2,"0")}${beneficiary}60${city.length.toString().padStart(2,"0")}${city}6304${txid.slice(0,4)}`;
+  const key = String(pixKey || "").trim();
+  if (!key) return ""; // no key configured yet
+
+  const name = _pixSanitize(beneficiary || "FIFA WWC 2027", 25) || "FIFA 2027";
+  const cityS = _pixSanitize(city || "SAO PAULO", 15) || "SAO PAULO";
+  const amt = (Math.round(Number(amount) * 100) / 100).toFixed(2);
+  const txid = "FIFA" + Math.floor(1_000_000 + Math.random() * 9_000_000).toString();
+
+  const merchantAccount = _pixTlv("00", "br.gov.bcb.pix") + _pixTlv("01", key);
+  const additionalData = _pixTlv("05", txid);
+
+  const payload =
+    _pixTlv("00", "01") +
+    _pixTlv("26", merchantAccount) +
+    _pixTlv("52", "0000") +
+    _pixTlv("53", "986") +
+    _pixTlv("54", amt) +
+    _pixTlv("58", "BR") +
+    _pixTlv("59", name) +
+    _pixTlv("60", cityS) +
+    _pixTlv("62", additionalData);
+
+  const toSign = payload + "6304";
+  return toSign + _pixCrc16(toSign);
 }
 
 /* ---------- Progress stepper ---------- */
