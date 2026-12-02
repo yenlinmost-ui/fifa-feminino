@@ -6,6 +6,7 @@ import RegisterStep2 from "@/pages/RegisterStep2";
 import TicketsPage from "@/pages/TicketsPage";
 import FlexPackagePage from "@/pages/FlexPackagePage";
 import BrazilPackagePage from "@/pages/BrazilPackagePage";
+import ArenaPackagePage from "@/pages/ArenaPackagePage";
 import CheckoutPage from "@/pages/CheckoutPage";
 
 function App() {
@@ -19,6 +20,7 @@ function App() {
           <Route path="/ingressos" element={<TicketsPage />} />
           <Route path="/pacotes/passaporte-flex" element={<FlexPackagePage />} />
           <Route path="/pacotes/passaporte-selecao-brasileira" element={<BrazilPackagePage />} />
+          <Route path="/pacotes/passaporte-arena/:cityId" element={<ArenaPackagePage />} />
           <Route path="/checkout" element={<CheckoutPage />} />
         </Routes>
       </BrowserRouter>

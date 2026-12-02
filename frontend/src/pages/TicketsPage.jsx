@@ -69,12 +69,44 @@ export default function TicketsPage() {
   const handleClick = (e) => {
     const a = e.target.closest("a");
     const brazilCard = e.target.closest(".wwl-kind-brazil");
+    const otherCard = e.target.closest(".wwl-kind-other");
 
     // The Brazil package card is a <div>, not <a>, so handle it specifically.
     if (brazilCard && !a) {
       e.preventDefault();
       navigate("/pacotes/passaporte-selecao-brasileira");
       return;
+    }
+
+    // Arena cards are anchors with href="#" (Rio, SP, BH, Brasília, Fortaleza,
+    // POA, Recife, Salvador). Flex is also .wwl-kind-other but has a real href
+    // like "/pacotes/passaporte-flex". So resolve the arena city by inspecting
+    // the card text, but SKIP if the anchor already has a real route to follow.
+    if (otherCard) {
+      const aHref = a ? a.getAttribute("href") || "" : "";
+      const hasRealHref = aHref && aHref !== "#" && !aHref.startsWith("http");
+      if (!hasRealHref) {
+        const text = (otherCard.textContent || "").toLowerCase();
+        const cityMap = {
+          "rio de janeiro": "rio-de-janeiro",
+          "são paulo": "sao-paulo",
+          "sao paulo": "sao-paulo",
+          "belo horizonte": "belo-horizonte",
+          "brasília": "brasilia",
+          "brasilia": "brasilia",
+          "fortaleza": "fortaleza",
+          "porto alegre": "porto-alegre",
+          "recife": "recife",
+          "salvador": "salvador",
+        };
+        for (const [name, slug] of Object.entries(cityMap)) {
+          if (text.includes(name)) {
+            e.preventDefault();
+            navigate(`/pacotes/passaporte-arena/${slug}`);
+            return;
+          }
+        }
+      }
     }
 
     if (!a) return;

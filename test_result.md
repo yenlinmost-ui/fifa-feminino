@@ -190,3 +190,48 @@ frontend:
 agent_communication:
   - agent: "testing"
     message: "Logout fix verified on both pages; all regressions pass. No code modified. Note: /app/memory/test_credentials.md and frontend/.env absent (not needed; localhost:3000 used per request)."
+
+## Passaporte Arena city pages (testing agent)
+frontend:
+  - task: "Arena city pages /pacotes/passaporte-arena/:cityId (8 cities: games, prices, hero, add-to-cart, logout)"
+    implemented: true
+    working: true
+    file: "src/pages/ArenaPackagePage.jsx, arenaData.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "PASS via direct navigation for all 8 cities: game ids/counts match, totals match (Rio 507, SP 708, BH 244, BSB 474, FOR 321, POA 197, REC 332, SSA 222), themed hero text/pills OK (Rio and Salvador), add-to-cart toast + cart badge=1 OK, SAIR in header iframe -> /login OK (when header scrolled into view; header is static). Flex and Brazil regressions load fine. Minor: ar-checkout-btn is only rendered once a category+qty is selected (absent otherwise)."
+  - task: "TicketsPage Arena card click -> /pacotes/passaporte-arena/:cityId"
+    implemented: true
+    working: false
+    file: "src/pages/TicketsPage.jsx (handleClick ~line 70-110)"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: false
+        agent: "testing"
+        comment: "FAIL. Clicking any Arena card on /ingressos (Rio, Sao Paulo, Salvador) stays on /ingressos. Cause: cards are <a class='wwl-card wwl-kind-other' href='#'> (not <div>), and handleClick uses `if (otherCard && !a)` so the city-mapping branch is skipped; flow then hits `href === '#'` -> preventDefault; return. Fix: change condition to `otherCard` (and skip when href startsWith('/') e.g. Flex card), or compute city from otherCard.textContent before the `!a` guard."
+agent_communication:
+  - agent: "testing"
+    message: "Arena pages all pass on direct navigation. Arena cards on /ingressos do NOT navigate (handleClick `!a` guard bug). No code modified."
+
+## Arena card click fix re-verification (testing agent)
+frontend:
+  - task: "TicketsPage Arena card click -> /pacotes/passaporte-arena/:cityId (re-test after handleClick fix)"
+    implemented: true
+    working: true
+    file: "src/pages/TicketsPage.jsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "PASS. 9 .wwl-kind-other cards (8 Arena + Flex). All 8 Arena cards navigate to correct /pacotes/passaporte-arena/{slug} (rio-de-janeiro, sao-paulo, belo-horizonte, brasilia, fortaleza, porto-alegre, recife, salvador). Regressions: Flex -> /pacotes/passaporte-flex PASS; Brazil -> /pacotes/passaporte-selecao-brasileira PASS."
+agent_communication:
+  - agent: "testing"
+    message: "Arena card click fix verified; all regressions pass. No code modified."
