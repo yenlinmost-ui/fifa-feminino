@@ -3,6 +3,18 @@ import { useNavigate } from "react-router-dom";
 import { ticketsHtml } from "./ticketsHtml";
 import "./tickets.css";
 
+function escapeForHtmlAttribute(s) {
+  // The name is injected inside a double-quoted iframe srcdoc attribute AND
+  // becomes text inside an <a>, so we need to escape both HTML-special chars
+  // and the quote char that delimits the srcdoc value.
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/'/g, "&#39;");
+}
+
 function readUserName() {
   try {
     const raw = sessionStorage.getItem("fifa_user");
@@ -22,7 +34,7 @@ export default function TicketsPage() {
   // signed-in user's name (or "CONVIDADO" when none). Done at render time so
   // every visitor sees their own name in the header.
   const html = useMemo(() => {
-    const userName = readUserName();
+    const userName = escapeForHtmlAttribute(readUserName());
     return ticketsHtml.split("HIGOR DA SILVA").join(userName);
   }, []);
 
