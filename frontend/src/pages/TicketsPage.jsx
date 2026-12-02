@@ -68,6 +68,15 @@ export default function TicketsPage() {
 
   const handleClick = (e) => {
     const a = e.target.closest("a");
+    const brazilCard = e.target.closest(".wwl-kind-brazil");
+
+    // The Brazil package card is a <div>, not <a>, so handle it specifically.
+    if (brazilCard && !a) {
+      e.preventDefault();
+      navigate("/pacotes/passaporte-selecao-brasileira");
+      return;
+    }
+
     if (!a) return;
 
     const href = a.getAttribute("href") || "";
