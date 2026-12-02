@@ -49,8 +49,8 @@ function LoginForm({ onSuccess }) {
   return (
     <div className="ap-login-wrap">
       <form className="ap-login-card" onSubmit={submit}>
-        <div className="ap-logo">B</div>
-        <h1>Painel BRK</h1>
+        <div className="ap-logo">🎟</div>
+        <h1>Painel Ingressos</h1>
         <p className="ap-sub">Acesso restrito aos administradores.</p>
         {err && <div className="ap-alert">{err}</div>}
         <label>Usuário</label>
@@ -74,9 +74,9 @@ function Topbar({ tab, setTab, onLogout, onToggleTheme, theme }) {
     <header className="ap-topbar">
       <div className="ap-top-inner">
         <div className="ap-brand">
-          <div className="ap-brand-logo">B</div>
+          <div className="ap-brand-logo">🎟</div>
           <div>
-            <div className="ap-brand-title">BRK</div>
+            <div className="ap-brand-title">INGRESSOS</div>
             <div className="ap-brand-sub">PAINEL ADMIN</div>
           </div>
           <div className="ap-live"><span /> AO VIVO</div>
@@ -110,7 +110,7 @@ function Dashboard({ token }) {
     <div className="ap-content">
       <div className="ap-page-head">
         <div>
-          <h1>Dashboard BRK</h1>
+          <h1>Dashboard</h1>
           <p>Visão geral em tempo real do site público.</p>
         </div>
         <div className="ap-clock">{now.toLocaleString("pt-BR")}</div>
