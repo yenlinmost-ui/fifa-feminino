@@ -219,19 +219,16 @@ function StepPayment({ items, orderNumber, onBack, onConfirmed }) {
                 recebemos o PIX.
               </div>
             </div>
-            <div className="ck-pix-badge" aria-label="PIX">
-              <span>pix</span>
-            </div>
           </div>
         </div>
 
-        <div className="ck-method ck-method-disabled" title="Indisponível por enquanto">
+        <div className="ck-method ck-method-disabled" title="Indisponível">
           <div className="ck-method-row">
             <input type="radio" disabled />
             <div>
-              <div className="ck-method-name">Cartão de crédito / débito · em breve</div>
+              <div className="ck-method-name">Cartão de crédito / débito · indisponível</div>
               <div className="ck-method-desc">
-                Em breve você poderá pagar com Visa, Mastercard e outros cartões aceitos.
+                Método indisponível no momento.
               </div>
             </div>
           </div>
@@ -261,7 +258,6 @@ function StepPayment({ items, orderNumber, onBack, onConfirmed }) {
         <PixModal
           amount={total}
           onClose={() => setPixOpen(false)}
-          onPaid={onConfirmed}
           onBackToCart={() => { setPixOpen(false); navigate("/ingressos"); }}
           cityHint={(items[0]?.games?.[0]?.venue || "")}
           itemsSummary={items.map(it => `${it.category?.name || ""} x${(it.qtyFull||0)+(it.qtyHalf||0)}`).join("; ")}
@@ -272,7 +268,7 @@ function StepPayment({ items, orderNumber, onBack, onConfirmed }) {
 }
 
 /* ---------- PIX modal ---------- */
-function PixModal({ amount, onClose, onPaid, cityHint, itemsSummary }) {
+function PixModal({ amount, onClose, cityHint, itemsSummary }) {
   const [pixSettings, setPixSettings] = useState(null);
   const [invoiceId, setInvoiceId] = useState(null);
 
@@ -354,10 +350,6 @@ function PixModal({ amount, onClose, onPaid, cityHint, itemsSummary }) {
     <div className="ck-modal-backdrop" onClick={onClose} data-testid="ck-pix-modal">
       <div className="ck-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Pagamento PIX">
         <button type="button" className="ck-modal-close" onClick={onClose} aria-label="Fechar">✕</button>
-        <div className="ck-pix-logo">
-          <span className="ck-pix-dot"></span>
-          <span className="ck-pix-text">pix</span>
-        </div>
         <div className="ck-pix-amount" data-testid="ck-pix-amount">{formatBRL(amount)}</div>
         <p className="ck-pix-intro">
           Use o aplicativo do seu banco para escanear o código QR ou copie o código PIX abaixo para concluir o pagamento.
@@ -369,18 +361,6 @@ function PixModal({ amount, onClose, onPaid, cityHint, itemsSummary }) {
         <div className="ck-pix-code" title={code}>{code}</div>
         <button type="button" className="ck-btn ck-btn-dark ck-btn-block" onClick={doCopy} data-testid="ck-pix-copy">
           {copied ? "✓ Código copiado" : "⧉  Copiar código PIX"}
-        </button>
-        <button
-          type="button"
-          className="ck-btn ck-btn-primary ck-btn-block"
-          style={{ marginTop: 10 }}
-          data-testid="ck-pix-confirm"
-          onClick={() => {
-            trackEvent({ type: "order_confirmed", amount, invoice_id: invoiceId });
-            onPaid();
-          }}
-        >
-          Já paguei (simular confirmação)
         </button>
       </div>
     </div>
