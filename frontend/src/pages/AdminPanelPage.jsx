@@ -66,7 +66,7 @@ function LoginForm({ onSuccess }) {
 function Topbar({ tab, setTab, onLogout, onToggleTheme, theme }) {
   const tabs = [
     { id: "dashboard", label: "Dashboard", icon: "⚏" },
-    { id: "invoices", label: "Faturas Geradas", icon: "⌯" },
+    { id: "invoices", label: "Vendas de Ingressos", icon: "⌯" },
     { id: "activity", label: "Atividade em Tempo Real", icon: "✦" },
     { id: "settings", label: "Configurações", icon: "⚙" },
   ];
@@ -149,13 +149,16 @@ function Dashboard({ token }) {
           </div>
         </div>
         <div className="ap-card">
-          <h3>Pagamentos gerados recentemente</h3>
-          <p>Últimas faturas lançadas pelo site público.</p>
+          <h3>Vendas recentes</h3>
+          <p>Últimas vendas de ingressos no site.</p>
           <div className="ap-recent">
-            {data.recent_invoices.length === 0 && <div className="ap-empty">Carregando...</div>}
+            {data.recent_invoices.length === 0 && <div className="ap-empty">Nenhuma venda ainda.</div>}
             {data.recent_invoices.map(inv => (
               <div key={inv.id} className="ap-recent-row">
-                <div><b>{inv.document || "Visitante"}</b><span>{inv.city || "-"} · {inv.device || "-"}</span></div>
+                <div>
+                  <b>{inv.buyer_name || inv.document || "Visitante"}</b>
+                  <span>{inv.items_summary || "—"} · {inv.city || "—"}</span>
+                </div>
                 <div className="ap-recent-val">{brl(inv.amount)}</div>
                 <div className={`ap-status ap-s-${inv.status}`}>{inv.status}</div>
               </div>
@@ -169,49 +172,91 @@ function Dashboard({ token }) {
 
 function Invoices({ token }) {
   const [rows, setRows] = useState([]); const [status, setStatus] = useState("all"); const [q, setQ] = useState("");
+  const [seeding, setSeeding] = useState(false);
   const load = useCallback(async () => {
     const params = new URLSearchParams(); if (status !== "all") params.set("status", status); if (q) params.set("q", q);
     const r = await apiFetch(`/admin/invoices?${params}`, token); setRows(r.items || []);
   }, [token, status, q]);
   useEffect(() => { load(); const i = setInterval(load, 4000); return () => clearInterval(i); }, [load]);
+
+  const seed = async (count) => {
+    setSeeding(true);
+    try {
+      await apiFetch(`/admin/seed-sales?count=${count}`, token, { method: "POST" });
+      await load();
+    } finally { setSeeding(false); }
+  };
+  const clearDemo = async () => {
+    setSeeding(true);
+    try {
+      await apiFetch(`/admin/clear-demo-sales`, token, { method: "POST" });
+      await load();
+    } finally { setSeeding(false); }
+  };
+
+  const totalValue = rows.reduce((s, r) => s + (r.amount || 0), 0);
+
   return (
     <div className="ap-content">
       <div className="ap-page-head">
         <div>
-          <h1>Faturas Geradas</h1>
-          <p>{rows.length} faturas geradas no site público.</p>
+          <h1>Vendas de Ingressos</h1>
+          <p>{rows.length} venda{rows.length === 1 ? "" : "s"} · {brl(totalValue)} no total.</p>
+        </div>
+        <div className="ap-head-actions">
+          <button type="button" className="ap-btn ap-btn-ghost" onClick={clearDemo} disabled={seeding} data-testid="ap-clear-demo">
+            Limpar demo
+          </button>
+          <button type="button" className="ap-btn ap-btn-primary" onClick={() => seed(20)} disabled={seeding} data-testid="ap-seed-20">
+            {seeding ? "Simulando..." : "+ Simular 20 vendas"}
+          </button>
         </div>
       </div>
       <div className="ap-filters">
         <div className="ap-search">
           <span>⌕</span>
-          <input placeholder="Buscar por documento..." value={q} onChange={e => setQ(e.target.value)} data-testid="ap-search" />
+          <input placeholder="Buscar por nome, ingresso ou documento..." value={q} onChange={e => setQ(e.target.value)} data-testid="ap-search" />
         </div>
         <select value={status} onChange={e => setStatus(e.target.value)} data-testid="ap-status-filter">
           <option value="all">Todos os status</option>
-          <option value="pendente">Pendente</option>
+          <option value="aguardando">Aguardando</option>
           <option value="gerado">Gerado</option>
           <option value="copiado">Copiado</option>
           <option value="pago">Pago</option>
         </select>
       </div>
-      <div className="ap-table">
-        <div className="ap-table-head">
-          <div>DOCUMENTO</div><div>VALOR</div><div>CIDADE</div><div>DISPOSITIVO</div><div>STATUS</div><div>QR</div><div>DATA</div>
+      {rows.length === 0 ? (
+        <div className="ap-empty-row">
+          Nenhuma venda ainda. Elas aparecerão aqui quando alguém gerar um PIX no site. Use <b>Simular 20 vendas</b> para visualizar.
         </div>
-        {rows.length === 0 && <div className="ap-empty-row">Nenhuma fatura gerada ainda. Elas aparecerão aqui quando alguém gerar um PIX no site público.</div>}
-        {rows.map(r => (
-          <div className="ap-table-row" key={r.id}>
-            <div>{r.document || "—"}</div>
-            <div className="ap-mono">{brl(r.amount)}</div>
-            <div>{r.city || "—"}</div>
-            <div>{r.device || "—"}</div>
-            <div><span className={`ap-status ap-s-${r.status}`}>{r.status}</span></div>
-            <div>{r.pix_code ? "✓" : "—"}</div>
-            <div className="ap-mono">{timeAgo(r.ts)}</div>
-          </div>
-        ))}
-      </div>
+      ) : (
+        <div className="ap-sales-grid" data-testid="ap-sales-grid">
+          {rows.map(r => {
+            const who = r.buyer_name || r.document || "Visitante";
+            const initials = who.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]?.toUpperCase()).join("") || "V";
+            return (
+              <div className="ap-sale-card" key={r.id}>
+                <div className="ap-sale-head">
+                  <div className="ap-sale-avatar" aria-hidden="true">{initials}</div>
+                  <div className="ap-sale-who">
+                    <div className="ap-sale-name">{who}</div>
+                    <div className="ap-sale-sub">{r.city || "—"} · {r.device || "—"}</div>
+                  </div>
+                  <span className={`ap-status ap-s-${r.status}`}>{r.status}</span>
+                </div>
+                <div className="ap-sale-ticket">
+                  <span className="ap-sale-tag">🎟</span>
+                  <span className="ap-sale-ticket-text">{r.items_summary || "Ingresso"}</span>
+                </div>
+                <div className="ap-sale-foot">
+                  <div className="ap-sale-amount">{brl(r.amount)}</div>
+                  <div className="ap-sale-date">{timeAgo(r.ts)}</div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

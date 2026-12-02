@@ -90,6 +90,7 @@ class EventBody(BaseModel):
 
 class InvoiceBody(BaseModel):
     document: Optional[str] = None
+    buyer_name: Optional[str] = None
     amount: float
     city: Optional[str] = None
     device: Optional[str] = None
@@ -266,7 +267,11 @@ async def admin_invoices(status: Optional[str] = None, q: Optional[str] = None, 
     if status and status != "all":
         query["status"] = status
     if q:
-        query["document"] = {"$regex": q, "$options": "i"}
+        query["$or"] = [
+            {"buyer_name": {"$regex": q, "$options": "i"}},
+            {"document": {"$regex": q, "$options": "i"}},
+            {"items_summary": {"$regex": q, "$options": "i"}},
+        ]
     rows = await db.invoices.find(query, {"_id": 0}).sort("ts", -1).limit(limit).to_list(limit)
     return {"items": rows, "count": len(rows)}
 
@@ -370,6 +375,7 @@ async def public_invoice(body: InvoiceBody, request: Request):
         "id": str(uuid.uuid4()),
         "ts": now,
         "document": body.document or "",
+        "buyer_name": body.buyer_name or "",
         "amount": body.amount,
         "city": body.city or "",
         "device": body.device or _device_from_ua(ua),
@@ -397,6 +403,74 @@ async def public_invoice(body: InvoiceBody, request: Request):
 async def patch_invoice(invoice_id: str, body: InvoiceStatusBody):
     await db.invoices.update_one({"id": invoice_id}, {"$set": {"status": body.status}})
     return {"ok": True}
+
+
+# ---- Admin: simulate demo sales ----
+import random as _rnd
+
+
+_DEMO_NAMES = [
+    "Ana Carolina Souza", "Bruno Henrique Lima", "Camila Rocha", "Diego Fernandes",
+    "Eduarda Martins", "Felipe Araújo", "Gabriela Costa", "Henrique Oliveira",
+    "Isabela Ferreira", "João Pedro Silva", "Karoline Dias", "Lucas Barbosa",
+    "Mariana Pires", "Nathalia Gomes", "Otávio Ramos", "Patrícia Mendes",
+    "Rafaela Carvalho", "Sofia Ribeiro", "Thiago Monteiro", "Vinícius Nogueira",
+    "Yasmin Correia", "Beatriz Almeida", "Carlos Eduardo", "Daniela Freitas",
+]
+_DEMO_PACKAGES = [
+    ("Passaporte Flex", ["Rio de Janeiro", "São Paulo", "Belo Horizonte", "Brasília", "Fortaleza", "Porto Alegre", "Recife", "Salvador"]),
+    ("Passaporte Seleção Brasileira", ["Rio de Janeiro"]),
+    ("Passaporte Arena · Maracanã", ["Rio de Janeiro"]),
+    ("Passaporte Arena · Morumbi", ["São Paulo"]),
+    ("Passaporte Arena · Mineirão", ["Belo Horizonte"]),
+    ("Passaporte Arena · Mané Garrincha", ["Brasília"]),
+    ("Passaporte Arena · Castelão", ["Fortaleza"]),
+    ("Passaporte Arena · Beira-Rio", ["Porto Alegre"]),
+    ("Passaporte Arena · Arena Pernambuco", ["Recife"]),
+    ("Passaporte Arena · Arena Fonte Nova", ["Salvador"]),
+]
+_DEMO_CATEGORIES = [("Cat 1", 1500), ("Cat 2", 900), ("Cat 3", 450), ("Cadeirante", 300)]
+_DEMO_STATUSES = ["aguardando", "gerado", "copiado", "pago"]
+_DEMO_DEVICES = ["Desktop", "Mobile", "Tablet"]
+
+
+@api_router.post("/admin/seed-sales")
+async def admin_seed_sales(count: int = 20, authorization: Optional[str] = Header(None)):
+    await check_admin(authorization)
+    count = max(1, min(count, 200))
+    now = datetime.now(timezone.utc)
+    docs = []
+    for i in range(count):
+        name = _rnd.choice(_DEMO_NAMES)
+        pack, cities = _rnd.choice(_DEMO_PACKAGES)
+        city = _rnd.choice(cities)
+        cat_name, cat_price = _rnd.choice(_DEMO_CATEGORIES)
+        qty = _rnd.randint(1, 4)
+        amount = round(cat_price * qty * _rnd.choice([1.0, 1.0, 1.0, 1.5]), 2)
+        ts = (now - timedelta(minutes=_rnd.randint(1, 60 * 24 * 6))).isoformat()
+        docs.append({
+            "id": str(uuid.uuid4()),
+            "ts": ts,
+            "document": "",
+            "buyer_name": name,
+            "amount": amount,
+            "city": city,
+            "device": _rnd.choice(_DEMO_DEVICES),
+            "items_summary": f"{pack} · {cat_name} x{qty}",
+            "pix_code": "",
+            "status": _rnd.choice(_DEMO_STATUSES),
+            "demo": True,
+        })
+    if docs:
+        await db.invoices.insert_many(docs)
+    return {"ok": True, "inserted": len(docs)}
+
+
+@api_router.post("/admin/clear-demo-sales")
+async def admin_clear_demo(authorization: Optional[str] = Header(None)):
+    await check_admin(authorization)
+    res = await db.invoices.delete_many({"demo": True})
+    return {"ok": True, "removed": res.deleted_count}
 
 
 app.include_router(api_router)

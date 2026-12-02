@@ -297,7 +297,13 @@ function PixModal({ amount, onClose, onPaid, cityHint, itemsSummary }) {
   useEffect(() => {
     if (!code || invoiceId) return;
     (async () => {
+      let buyerName = "";
+      try {
+        const u = JSON.parse(localStorage.getItem("fifa_user") || "null");
+        buyerName = u?.name || u?.fullName || u?.email || "";
+      } catch (_) { /* ignore */ }
       const inv = await createInvoice({
+        buyer_name: buyerName,
         amount,
         city: cityHint || pixSettings?.beneficiary_city || "",
         items_summary: itemsSummary || "",
