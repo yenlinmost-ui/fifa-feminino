@@ -60,6 +60,15 @@ export default function TicketsPage() {
 
     if (!href || href === "#" || href.startsWith("http") || href.startsWith("//")) {
       e.preventDefault();
+      return;
+    }
+
+    // Internal SPA navigation (hrefs we added to the ingested HTML, e.g. the
+    // Flex card linking to /pacotes/passaporte-flex). Use react-router to
+    // avoid a full page reload.
+    if (href.startsWith("/")) {
+      e.preventDefault();
+      navigate(href);
     }
   };
 

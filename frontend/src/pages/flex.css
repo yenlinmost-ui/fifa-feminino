@@ -1,0 +1,26 @@
+/* Extra tweaks that apply specifically to the Passaporte Flex selection page.
+   Reuses the mobile rules from tickets.css (same wrapper class).
+*/
+
+.flex-page-wrap {
+  background: #ffffff;
+}
+
+/* On phones, make the match slot and category radio rows readable even when
+   the original desktop layout tries to fit everything in one tight row. */
+@media (max-width: 768px) {
+  .flex-page-wrap .tickets-page-inner .wwc-matches,
+  .flex-page-wrap .tickets-page-inner .wwc-cats {
+    overflow-x: hidden;
+  }
+
+  .flex-page-wrap .tickets-page-inner .wwc-slot-pick,
+  .flex-page-wrap .tickets-page-inner .wwc-cat-row {
+    flex-wrap: wrap;
+  }
+
+  .flex-page-wrap .tickets-page-inner .wwc-step-head {
+    align-items: flex-start;
+    gap: 12px;
+  }
+}
