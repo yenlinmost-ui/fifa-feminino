@@ -120,6 +120,7 @@ export default function LoginPage() {
     language: "",
   });
   const [cpfTouched, setCpfTouched] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   const update = (field) => (e) =>
     setForm((prev) => ({ ...prev, [field]: e.target.value }));
@@ -168,8 +169,11 @@ export default function LoginPage() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!allFilled) return;
-    navigate("/cadastro/passo-2");
+    if (!allFilled || loading) return;
+    setLoading(true);
+    setTimeout(() => {
+      navigate("/cadastro/passo-2");
+    }, 1000);
   };
 
   return (
@@ -361,10 +365,10 @@ export default function LoginPage() {
                 <button
                   type="submit"
                   className="fifa-btn-primary"
-                  disabled={!allFilled}
+                  disabled={!allFilled || loading}
                   data-testid="btn-continue"
                 >
-                  Continuar
+                  {loading ? "Carregando..." : "Continuar"}
                 </button>
               </div>
             </form>
@@ -377,6 +381,12 @@ export default function LoginPage() {
           </div>
         </section>
       </main>
+
+      {loading && (
+        <div className="fifa-loader-overlay" data-testid="page-loader">
+          <div className="fifa-loader-spinner" />
+        </div>
+      )}
     </div>
   );
 }
