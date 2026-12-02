@@ -35,12 +35,13 @@ function timeAgo(iso) {
 
 function LoginForm({ onSuccess }) {
   const [u, setU] = useState(""); const [p, setP] = useState(""); const [err, setErr] = useState(""); const [loading, setLoading] = useState(false);
+  const [showPass, setShowPass] = useState(false);
   const submit = async (e) => {
     e.preventDefault(); setErr(""); setLoading(true);
     try {
       const res = await fetch(`${API}/admin/login`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: u, password: p }),
+        body: JSON.stringify({ username: (u || "").trim(), password: (p || "").trim() }),
       });
       if (!res.ok) throw new Error("Credenciais inválidas");
       const data = await res.json(); onSuccess(data.token);
@@ -48,15 +49,44 @@ function LoginForm({ onSuccess }) {
   };
   return (
     <div className="ap-login-wrap">
-      <form className="ap-login-card" onSubmit={submit}>
+      <form className="ap-login-card" onSubmit={submit} autoComplete="off">
         <div className="ap-logo">🎟</div>
         <h1>Painel Ingressos</h1>
         <p className="ap-sub">Acesso restrito aos administradores.</p>
         {err && <div className="ap-alert">{err}</div>}
         <label>Usuário</label>
-        <input value={u} onChange={(e) => setU(e.target.value)} autoFocus data-testid="ap-login-user" />
+        <input
+          value={u}
+          onChange={(e) => setU(e.target.value)}
+          autoFocus
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          data-testid="ap-login-user"
+        />
         <label>Senha</label>
-        <input type="password" value={p} onChange={(e) => setP(e.target.value)} data-testid="ap-login-pass" />
+        <div className="ap-pass-wrap">
+          <input
+            type={showPass ? "text" : "password"}
+            value={p}
+            onChange={(e) => setP(e.target.value)}
+            autoComplete="new-password"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            data-testid="ap-login-pass"
+          />
+          <button
+            type="button"
+            className="ap-pass-eye"
+            onClick={() => setShowPass((v) => !v)}
+            aria-label={showPass ? "Ocultar senha" : "Mostrar senha"}
+            tabIndex={-1}
+          >
+            {showPass ? "🙈" : "👁"}
+          </button>
+        </div>
         <button type="submit" disabled={loading} data-testid="ap-login-btn">{loading ? "Entrando..." : "Entrar"}</button>
       </form>
     </div>
