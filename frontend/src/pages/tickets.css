@@ -162,3 +162,25 @@ body {
     font-size: 16px !important;
   }
 }
+
+/* Brazil card is a <div> in the static HTML; make it visually clickable */
+.wwl-kind-brazil {
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.wwl-kind-brazil:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 16px 36px rgba(10, 16, 51, 0.18);
+}
+.wwl-kind-brazil:active {
+  transform: translateY(-1px);
+}
+
+/* Arena cards use <a href="#"> so cursor is already a pointer; add a hover lift */
+.wwl-kind-other {
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.wwl-kind-other:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 16px 36px rgba(10, 16, 51, 0.15);
+}
