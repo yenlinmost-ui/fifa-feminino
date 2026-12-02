@@ -504,7 +504,7 @@ async def admin_clear_demo(authorization: Optional[str] = Header(None)):
 # =====================================================================
 # E-mails transacionais (Resend)
 # =====================================================================
-from email_service import send_welcome_email, is_valid_email
+from email_service import send_welcome_email, send_order_email, is_valid_email, PUBLIC_APP_URL
 
 
 class WelcomeEmailBody(BaseModel):
@@ -559,6 +559,123 @@ async def public_send_welcome_email(body: WelcomeEmailBody, request: Request):
     if not email_id:
         raise HTTPException(status_code=502, detail="Falha ao enviar e-mail")
     return {"ok": True, "id": email_id}
+
+
+# ---------- Checkout session (cria sessão + dispara 2º e-mail) ----------
+class StartCheckoutBody(BaseModel):
+    email: str
+    firstname: Optional[str] = ""
+    lastname: Optional[str] = ""
+    items: List[Dict[str, Any]] = []
+    total: Optional[float] = 0.0
+
+
+def _compute_total(items: list) -> float:
+    total = 0.0
+    for it in items or []:
+        cat = (it or {}).get("category") or {}
+        try:
+            pf = float(cat.get("priceFull") or 0)
+            ph = float(cat.get("priceHalf") or 0)
+            qf = int(it.get("qtyFull") or 0)
+            qh = int(it.get("qtyHalf") or 0)
+        except Exception:
+            continue
+        total += pf * qf + ph * qh
+    return round(total, 2)
+
+
+@api_router.post("/public/start-checkout")
+async def public_start_checkout(body: StartCheckoutBody, request: Request):
+    email = (body.email or "").strip().lower()
+    firstname = (body.firstname or "").strip()[:60]
+    items = body.items or []
+
+    if not is_valid_email(email):
+        raise HTTPException(status_code=400, detail="E-mail inválido")
+    if not items:
+        raise HTTPException(status_code=400, detail="Carrinho vazio")
+
+    # Recalcula total no servidor (fonte da verdade) e aceita override pequeno
+    server_total = _compute_total(items)
+    total = server_total if server_total > 0 else round(float(body.total or 0), 2)
+
+    now = datetime.now(timezone.utc)
+    ip = request.client.host if request.client else ""
+
+    # Rate-limit por e-mail: 1 start-checkout por e-mail a cada 2 minutos
+    recent = await db.email_sends.find_one({
+        "email": email,
+        "kind": "order",
+        "ts": {"$gte": (now - timedelta(minutes=2)).isoformat()},
+    })
+    # Rate-limit por IP: 30 por hora
+    if ip:
+        count_hour = await db.email_sends.count_documents({
+            "ip": ip,
+            "kind": "order",
+            "ts": {"$gte": (now - timedelta(hours=1)).isoformat()},
+        })
+        if count_hour >= 30:
+            raise HTTPException(status_code=429, detail="Muitas requisições. Tente novamente mais tarde.")
+
+    session_id = str(uuid.uuid4())
+    order_number = "2027-" + str(secrets.randbelow(9_000_000) + 1_000_000)
+
+    await db.checkout_sessions.insert_one({
+        "id": session_id,
+        "order_number": order_number,
+        "email": email,
+        "firstname": firstname,
+        "lastname": (body.lastname or "").strip()[:60],
+        "items": items,
+        "total": total,
+        "status": "pending_payment",
+        "ts": now.isoformat(),
+        "ip": ip,
+    })
+
+    pay_link = f"{PUBLIC_APP_URL}/checkout?session={session_id}" if PUBLIC_APP_URL else f"/checkout?session={session_id}"
+
+    email_id = None
+    if not recent:
+        email_id = await send_order_email(
+            to=email,
+            firstname=firstname,
+            order_number=order_number,
+            items=items,
+            total=total,
+            pay_link=pay_link,
+        )
+        await db.email_sends.insert_one({
+            "id": str(uuid.uuid4()),
+            "kind": "order",
+            "email": email,
+            "firstname": firstname,
+            "ip": ip,
+            "ts": now.isoformat(),
+            "session_id": session_id,
+            "provider_id": email_id,
+            "ok": bool(email_id),
+        })
+
+    return {
+        "ok": True,
+        "session_id": session_id,
+        "order_number": order_number,
+        "total": total,
+        "pay_link": pay_link,
+        "email_sent": bool(email_id),
+        "email_deduped": bool(recent and not email_id),
+    }
+
+
+@api_router.get("/public/checkout-session/{session_id}")
+async def public_get_checkout_session(session_id: str):
+    doc = await db.checkout_sessions.find_one({"id": session_id}, {"_id": 0, "ip": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Sessão não encontrada")
+    return doc
 
 
 app.include_router(api_router)

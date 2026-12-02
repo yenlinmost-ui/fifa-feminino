@@ -521,6 +521,42 @@ export default function CheckoutPage() {
     return () => unsub();
   }, []);
 
+  // Deep-link do e-mail: /checkout?session=XXX — se o carrinho local estiver
+  // vazio, carrega os itens da sessão salva no backend e injeta no cartStore.
+  useEffect(() => {
+    const sid = sp.get("session");
+    if (!sid) return;
+    if (getCart().length > 0) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { fetchCheckoutSession } = await import("./checkoutSession");
+        const data = await fetchCheckoutSession(sid);
+        if (cancelled || !data || !Array.isArray(data.items) || data.items.length === 0) return;
+        try {
+          localStorage.setItem("fifa_cart_v1", JSON.stringify(data.items));
+          window.dispatchEvent(new StorageEvent("storage", { key: "fifa_cart_v1" }));
+        } catch (_) { /* ignore */ }
+        setItems(data.items);
+        // Também restaura o e-mail do usuário se não houver sessão local
+        try {
+          const raw = localStorage.getItem("fifa_user");
+          if (!raw && data.email) {
+            localStorage.setItem(
+              "fifa_user",
+              JSON.stringify({
+                email: data.email,
+                firstname: data.firstname || "",
+                lastname: data.lastname || "",
+              })
+            );
+          }
+        } catch (_) { /* ignore */ }
+      } catch (_) { /* ignore */ }
+    })();
+    return () => { cancelled = true; };
+  }, [sp]);
+
   // Reuse the same chrome (FIFA header iframe + footer) as the other pages,
   // and inject the checkout content in place of the static Step 1 section.
   const html = useMemo(() => {

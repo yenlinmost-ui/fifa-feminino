@@ -681,8 +681,13 @@ export default function FlexPackagePage() {
     };
   }, [html]);
 
-  const goToCheckout = () => {
+  const goToCheckout = async () => {
     setCartOpen(false);
+    // Dispara (fire-and-forget) o e-mail de "Compra realizada" e cria a sessão.
+    try {
+      const { startCheckoutSession } = await import("./checkoutSession");
+      startCheckoutSession().catch(() => {});
+    } catch (_) { /* ignore */ }
     navigate("/checkout");
   };
 

@@ -502,7 +502,14 @@ export default function BrazilPackagePage() {
     return () => { if (created && node && node.parentNode) node.parentNode.removeChild(node); };
   }, [html]);
 
-  const goToCheckout = () => { setCartOpen(false); navigate("/checkout"); };
+  const goToCheckout = async () => {
+    setCartOpen(false);
+    try {
+      const { startCheckoutSession } = await import("./checkoutSession");
+      startCheckoutSession().catch(() => {});
+    } catch (_) { /* ignore */ }
+    navigate("/checkout");
+  };
 
   return (
     <div data-testid="brazil-page" onClick={handleClick} onSubmit={(e) => e.preventDefault()}>

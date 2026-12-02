@@ -269,3 +269,101 @@ frontend:
 agent_communication:
   - agent: "testing"
     message: "Rebuilt checkout fully verified, no issues. Screenshots for steps 3,4,5,6 captured in .screenshots (s3,s4,s5,s6,s10)."
+
+## E-mails transacionais via Resend (main agent)
+backend:
+  - task: "POST /api/public/send-welcome-email (1º e-mail, cadastro passo 2)"
+    implemented: true
+    working: true
+    file: "backend/server.py, backend/email_service.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Envio real validado com delivered@resend.dev. Rate-limit por e-mail (10min) e por IP (20/h). Grava em db.email_sends com provider_id."
+  - task: "POST /api/public/start-checkout (2º e-mail, compra realizada) + GET /api/public/checkout-session/{id}"
+    implemented: true
+    working: true
+    file: "backend/server.py, backend/email_service.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Cria sessão em checkout_sessions, dispara send_order_email via from=ingresso@brazil2027tickets.online com botão Pagar -> /checkout?session={id}. Total recalculado no servidor. Rate-limit: 1 por e-mail a cada 2min e 30/IP/h. Testado com curl: HTTP 200, session_id/order_number/pay_link ok. GET retorna doc sem _id/ip."
+
+frontend:
+  - task: "Botão 'Finalizar compra' no carrinho drawer + disparo da sessão no clique"
+    implemented: true
+    working: "NA"
+    file: "FlexPackagePage.jsx, BrazilPackagePage.jsx, ArenaPackagePage.jsx, checkoutSession.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Botão 'Finalizar compra' já existia no drawer (.pf-cart-foot-checkout, data-testid='pf-cart-checkout'). goToCheckout agora dispara startCheckoutSession() (fire-and-forget) antes de navegar para /checkout. Mesma lógica nos 3 pacotes (Flex, Brazil, Arena) e no pf-checkout-btn das páginas. Novo helper em checkoutSession.js."
+  - task: "CheckoutPage hidrata carrinho vazio a partir de ?session=XXX (botão Pagar do e-mail)"
+    implemented: true
+    working: "NA"
+    file: "CheckoutPage.jsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Se /checkout?session={id} abrir com carrinho vazio, busca GET /api/public/checkout-session/{id} e injeta items no localStorage fifa_cart_v1. Restaura também fifa_user (email) se não houver."
+
+metadata:
+  created_by: "main_agent"
+  version: "1.2"
+  test_sequence: 3
+  run_ui: false
+
+test_plan:
+  current_focus:
+    - "POST /api/public/start-checkout cria sessão e envia e-mail"
+    - "GET /api/public/checkout-session/{id} retorna dados"
+    - "Rate-limit por e-mail (2min) e por IP (30/h) no start-checkout"
+    - "Botão Finalizar compra no carrinho drawer (pf-cart-checkout) navega para /checkout"
+    - "CheckoutPage com ?session=XXX e carrinho vazio hidrata do backend"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "Adicionados endpoints de start-checkout e checkout-session + envio do 2º e-mail via Resend (from=ingresso@brazil2027tickets.online). Frontend: todos os goToCheckout nos 3 pacotes agora disparam startCheckoutSession antes de navegar. CheckoutPage hidrata carrinho a partir do session_id quando vem pelo e-mail. Por favor validar: (a) backend POST /api/public/start-checkout retorna 200 com session_id e envia e-mail (usar delivered@resend.dev); (b) GET /api/public/checkout-session/{id} retorna items/total/email; (c) no frontend em /pacotes/passaporte-flex (ou arena), montar um item, clicar no botão 'FINALIZAR COMPRA' direto da página e no botão do drawer (data-testid='pf-cart-checkout') — deve navegar para /checkout; (d) abrir manualmente /checkout?session={id_da_sessao_criada_no_passo_a} em um estado sem carrinho (limpar localStorage fifa_cart_v1 antes) e verificar que os itens aparecem. test_credentials.md atualizado."
+
+## Backend e-mail Resend validation (testing agent)
+backend:
+  - task: "POST /api/public/send-welcome-email (re-validate)"
+    implemented: true
+    working: true
+    file: "backend/server.py, backend/email_service.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "PASS. delivered@resend.dev 1st call returned {ok:true,deduped:true} (a prior send within 10 min by main agent existed); fresh send verified with delivered+testwelcome1@resend.dev -> 200 {ok:true,id:'01a23773-...'}. Repeat -> {ok:true,deduped:true}. Invalid email -> 400 'E-mail inválido'."
+  - task: "POST /api/public/start-checkout + GET /api/public/checkout-session/{id}"
+    implemented: true
+    working: true
+    file: "backend/server.py, backend/email_service.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "PASS all. start-checkout 200: session_id, order_number 2027-8392192, total 579.0, pay_link https://ola-portugues-20--7urm5x6q.preview.emergentagent.com/checkout?session=<id>, email_sent:true. Repeat -> email_sent:false,email_deduped:true. Invalid email -> 400 'E-mail inválido'; items [] -> 400 'Carrinho vazio'. GET session 200 with id,order_number,email,firstname,lastname,items,total,status=pending_payment,ts; no _id/ip. Unknown id -> 404. Smoke: GET /api/ 200, admin login donas 200 (token), pix-settings 200. Note (not blocking): repeat start-checkout still creates a new checkout_sessions doc each call (only email deduped). Test records left in db: checkout_sessions for delivered@resend.dev, email_sends rows (not deleted; rate-limit state)."
+agent_communication:
+  - agent: "testing"
+    message: "Backend email endpoints all pass (16/16 in /app/backend_test.py). No code modified."
