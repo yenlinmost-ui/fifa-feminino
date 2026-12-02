@@ -20,3 +20,7 @@ Site multi-páginas sobre ingressos e hospitalidade da Copa do Mundo Feminina FI
 - P0: Próximas páginas HTML enviadas pelo usuário (cada uma vira componente + rota)
 - P1: Extrair Header/Footer como componentes compartilhados quando páginas se repetirem
 - P2: Backend FastAPI + MongoDB para funcionalidades dinâmicas (formulários, pedidos, auth)
+- P2: Login funcional real (autenticação) — hoje a página /login é estática convertida do HTML
+
+## Histórico (continuação)
+- 2026-12-02: Página FIFA Login convertida para rota `/login` (arquivos `loginHtml.js`, `login.css`, `LoginPage.jsx`); botão "Compre agora" na home mostra spinner por 2s e navega para `/login`; links externos removidos da página de login.

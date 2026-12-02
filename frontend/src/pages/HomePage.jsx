@@ -1,8 +1,12 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { homeHtml } from "./homeHtml";
 import "./home.css";
 
 export default function HomePage() {
+  const navigate = useNavigate();
+  const [loading, setLoading] = useState(false);
+
   useEffect(() => {
     const target = new Date("2027-06-24T00:00:00-03:00").getTime();
     const tick = () => {
@@ -25,5 +29,23 @@ export default function HomePage() {
     return () => clearInterval(id);
   }, []);
 
-  return <div data-testid="home-page" dangerouslySetInnerHTML={{ __html: homeHtml }} />;
+  const handleClick = (e) => {
+    const btn = e.target.closest('[class*="card_cardButton"]');
+    if (btn) {
+      e.preventDefault();
+      setLoading(true);
+      setTimeout(() => navigate("/login"), 2000);
+    }
+  };
+
+  return (
+    <div data-testid="home-page" onClick={handleClick}>
+      <div dangerouslySetInnerHTML={{ __html: homeHtml }} />
+      {loading && (
+        <div data-testid="page-loader" className="home-loader-overlay">
+          <div className="home-loader-spinner" />
+        </div>
+      )}
+    </div>
+  );
 }
