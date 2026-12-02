@@ -1,6 +1,6 @@
 import asyncio
 from contextlib import suppress
-from fastapi import FastAPI, APIRouter, Query
+from fastapi import FastAPI, APIRouter, Query, HTTPException, Header, Request
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -9,84 +9,396 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from typing import List, Optional, Any, Dict
 import uuid
-from datetime import datetime, timezone
+import secrets
+import httpx
+from datetime import datetime, timezone, timedelta
 
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
+mongo_url = os.environ.get('MONGO_URL', 'mongodb://localhost:27017')
 client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
+db = client[os.environ.get('DB_NAME', 'fifa_feminino')]
 
-# One entry per collection: every field a route filters, sorts or dedupes on. Add the index in the same edit as the query.
+ADMIN_USER = "Donas"
+ADMIN_PASS = "Seinao10@@"
+
 INDEXES: dict[str, list[IndexModel]] = {
     "status_checks": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
         IndexModel([("timestamp", DESCENDING)], name="timestamp_desc"),
+    ],
+    "admin_tokens": [
+        IndexModel([("token", ASCENDING)], name="token", unique=True),
+        IndexModel([("expires", ASCENDING)], name="expires"),
+    ],
+    "events": [
+        IndexModel([("ts", DESCENDING)], name="ts_desc"),
+        IndexModel([("type", ASCENDING)], name="type"),
+    ],
+    "invoices": [
+        IndexModel([("id", ASCENDING)], name="id", unique=True),
+        IndexModel([("ts", DESCENDING)], name="ts_desc"),
+        IndexModel([("status", ASCENDING)], name="status"),
     ],
 }
 
 
 async def ensure_indexes() -> None:
     for collection, models in INDEXES.items():
-        for model in models:  # one at a time so a bad spec skips only itself
+        for model in models:
             try:
                 await db[collection].create_indexes([model])
-            except Exception as exc:  # never block boot on an index; the log line names what to fix
+            except Exception as exc:
                 logging.getLogger(__name__).error("ensure_indexes(%s.%s): %s", collection, model.document["name"], exc)
 
-# Create the main app without a prefix
+
 app = FastAPI()
-
-# Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
+logger = logging.getLogger(__name__)
 
 
-# Define Models
+# ====== Models ======
 class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
+    model_config = ConfigDict(extra="ignore")
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     client_name: str
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
+
 class StatusCheckCreate(BaseModel):
     client_name: str
 
-# Add your routes to the router instead of directly to app
+
+class LoginBody(BaseModel):
+    username: str
+    password: str
+
+
+class EventBody(BaseModel):
+    type: str   # page_view | pix_generated | pix_copied | order_confirmed
+    page: Optional[str] = None
+    detail: Optional[str] = None
+    amount: Optional[float] = None
+    invoice_id: Optional[str] = None
+    city: Optional[str] = None
+    device: Optional[str] = None
+
+
+class InvoiceBody(BaseModel):
+    document: Optional[str] = None
+    amount: float
+    city: Optional[str] = None
+    device: Optional[str] = None
+    items_summary: Optional[str] = None
+    pix_code: Optional[str] = None
+
+
+class InvoiceStatusBody(BaseModel):
+    status: str  # pendente | gerado | copiado | pago
+
+
+class SettingsBody(BaseModel):
+    pix_type: Optional[str] = "aleatoria"
+    pix_key: Optional[str] = ""
+    beneficiary_name: Optional[str] = ""
+    beneficiary_city: Optional[str] = ""
+    telegram_bot_token: Optional[str] = ""
+    telegram_chat_id: Optional[str] = ""
+    telegram_enabled: Optional[bool] = False
+    telegram_on_pix_generated: Optional[bool] = True
+    telegram_on_pix_copied: Optional[bool] = False
+    telegram_on_new_access: Optional[bool] = False
+
+
+# ====== Auth helpers ======
+async def check_admin(authorization: Optional[str] = Header(None)) -> bool:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Missing token")
+    token = authorization.split(" ", 1)[1]
+    doc = await db.admin_tokens.find_one({"token": token}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=401, detail="Invalid token")
+    expires = doc.get("expires")
+    if isinstance(expires, str):
+        expires = datetime.fromisoformat(expires)
+    if expires and expires < datetime.now(timezone.utc):
+        raise HTTPException(status_code=401, detail="Expired token")
+    return True
+
+
+async def send_telegram(settings: Dict[str, Any], text: str):
+    if not settings.get("telegram_enabled"):
+        return
+    token = settings.get("telegram_bot_token", "")
+    chat_id = settings.get("telegram_chat_id", "")
+    if not token or not chat_id:
+        return
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    try:
+        async with httpx.AsyncClient(timeout=6.0) as c:
+            await c.post(url, json={"chat_id": chat_id, "text": text, "parse_mode": "HTML"})
+    except Exception as e:
+        logger.warning("Telegram send failed: %s", e)
+
+
+async def get_settings() -> Dict[str, Any]:
+    doc = await db.admin_settings.find_one({"_id": "singleton"})
+    if not doc:
+        doc = {"_id": "singleton"}
+    doc.pop("_id", None)
+    return doc
+
+
+# ====== Routes ======
 @api_router.get("/")
 async def root():
     return {"message": "Hello World"}
 
+
 @api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
+async def create_status_check(inp: StatusCheckCreate):
+    status_obj = StatusCheck(**inp.model_dump())
     doc = status_obj.model_dump()
     doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
+    await db.status_checks.insert_one(doc)
     return status_obj
+
 
 @api_router.get("/status", response_model=List[StatusCheck])
 async def get_status_checks(limit: int = Query(20, ge=1, le=100)):
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).sort("timestamp", -1).limit(limit).to_list(limit)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
+    rows = await db.status_checks.find({}, {"_id": 0}).sort("timestamp", -1).limit(limit).to_list(limit)
+    for check in rows:
         if isinstance(check['timestamp'], str):
             check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
+    return rows
 
-# Include the router in the main app
+
+# ---- Admin auth ----
+@api_router.post("/admin/login")
+async def admin_login(body: LoginBody):
+    if body.username != ADMIN_USER or body.password != ADMIN_PASS:
+        raise HTTPException(status_code=401, detail="Credenciais inválidas")
+    token = secrets.token_urlsafe(32)
+    expires = datetime.now(timezone.utc) + timedelta(days=7)
+    await db.admin_tokens.insert_one({"token": token, "expires": expires.isoformat()})
+    return {"token": token, "username": body.username, "role": "Administrador"}
+
+
+@api_router.post("/admin/logout")
+async def admin_logout(authorization: Optional[str] = Header(None)):
+    if authorization and authorization.startswith("Bearer "):
+        await db.admin_tokens.delete_one({"token": authorization.split(" ", 1)[1]})
+    return {"ok": True}
+
+
+# ---- Admin stats ----
+@api_router.get("/admin/stats")
+async def admin_stats(authorization: Optional[str] = Header(None)):
+    await check_admin(authorization)
+    now = datetime.now(timezone.utc)
+    today0 = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    week0 = today0 - timedelta(days=6)
+
+    pipeline_gen_total = [
+        {"$match": {"amount": {"$gt": 0}}},
+        {"$group": {"_id": None, "total": {"$sum": "$amount"}}},
+    ]
+    gen_total_rows = await db.invoices.aggregate(pipeline_gen_total).to_list(1)
+    gen_total = (gen_total_rows[0]["total"] if gen_total_rows else 0) or 0
+
+    pipeline_gen_today = [
+        {"$match": {"ts": {"$gte": today0.isoformat()}, "amount": {"$gt": 0}}},
+        {"$group": {"_id": None, "total": {"$sum": "$amount"}}},
+    ]
+    gen_today_rows = await db.invoices.aggregate(pipeline_gen_today).to_list(1)
+    gen_today = (gen_today_rows[0]["total"] if gen_today_rows else 0) or 0
+
+    pipeline_cop_total = [
+        {"$match": {"status": {"$in": ["copiado", "pago"]}}},
+        {"$group": {"_id": None, "total": {"$sum": "$amount"}}},
+    ]
+    cop_total_rows = await db.invoices.aggregate(pipeline_cop_total).to_list(1)
+    cop_total = (cop_total_rows[0]["total"] if cop_total_rows else 0) or 0
+
+    pipeline_cop_today = [
+        {"$match": {"status": {"$in": ["copiado", "pago"]}, "ts": {"$gte": today0.isoformat()}}},
+        {"$group": {"_id": None, "total": {"$sum": "$amount"}}},
+    ]
+    cop_today_rows = await db.invoices.aggregate(pipeline_cop_today).to_list(1)
+    cop_today = (cop_today_rows[0]["total"] if cop_today_rows else 0) or 0
+
+    clicks_total = await db.events.count_documents({"type": "page_view", "page": "home"})
+    clicks_today = await db.events.count_documents({"type": "page_view", "page": "home", "ts": {"$gte": today0.isoformat()}})
+
+    # Weekly series
+    daily = []
+    for i in range(7):
+        day_start = (today0 - timedelta(days=6 - i))
+        day_end = day_start + timedelta(days=1)
+        rows = await db.invoices.aggregate([
+            {"$match": {"ts": {"$gte": day_start.isoformat(), "$lt": day_end.isoformat()}, "amount": {"$gt": 0}}},
+            {"$group": {"_id": None, "total": {"$sum": "$amount"}}},
+        ]).to_list(1)
+        total = (rows[0]["total"] if rows else 0) or 0
+        daily.append({"date": day_start.isoformat(), "total": total})
+
+    recent_invoices = await db.invoices.find({}, {"_id": 0}).sort("ts", -1).limit(8).to_list(8)
+
+    return {
+        "generated_total": gen_total, "generated_today": gen_today,
+        "copied_total": cop_total, "copied_today": cop_today,
+        "clicks_home_total": clicks_total, "clicks_home_today": clicks_today,
+        "daily": daily,
+        "recent_invoices": recent_invoices,
+    }
+
+
+# ---- Admin invoices ----
+@api_router.get("/admin/invoices")
+async def admin_invoices(status: Optional[str] = None, q: Optional[str] = None, limit: int = 50,
+                          authorization: Optional[str] = Header(None)):
+    await check_admin(authorization)
+    query: Dict[str, Any] = {}
+    if status and status != "all":
+        query["status"] = status
+    if q:
+        query["document"] = {"$regex": q, "$options": "i"}
+    rows = await db.invoices.find(query, {"_id": 0}).sort("ts", -1).limit(limit).to_list(limit)
+    return {"items": rows, "count": len(rows)}
+
+
+# ---- Admin activity ----
+@api_router.get("/admin/activity")
+async def admin_activity(limit: int = 50, authorization: Optional[str] = Header(None)):
+    await check_admin(authorization)
+    rows = await db.events.find({}, {"_id": 0}).sort("ts", -1).limit(limit).to_list(limit)
+    return {"items": rows}
+
+
+# ---- Admin settings ----
+@api_router.get("/admin/settings")
+async def get_admin_settings(authorization: Optional[str] = Header(None)):
+    await check_admin(authorization)
+    return await get_settings()
+
+
+@api_router.post("/admin/settings")
+async def save_admin_settings(body: SettingsBody, authorization: Optional[str] = Header(None)):
+    await check_admin(authorization)
+    doc = {"_id": "singleton", **body.model_dump()}
+    await db.admin_settings.replace_one({"_id": "singleton"}, doc, upsert=True)
+    return {"ok": True}
+
+
+# ---- Admin telegram test ----
+@api_router.post("/admin/telegram/test")
+async def telegram_test(authorization: Optional[str] = Header(None)):
+    await check_admin(authorization)
+    settings = await get_settings()
+    forced = {**settings, "telegram_enabled": True}
+    await send_telegram(forced, "✅ Teste do bot do Telegram · Painel BRK")
+    return {"ok": True}
+
+
+# ---- Public PIX key (safe exposed fields) ----
+@api_router.get("/public/pix-settings")
+async def public_pix_settings():
+    s = await get_settings()
+    return {
+        "pix_type": s.get("pix_type", "aleatoria"),
+        "pix_key": s.get("pix_key", ""),
+        "beneficiary_name": s.get("beneficiary_name", ""),
+        "beneficiary_city": s.get("beneficiary_city", ""),
+    }
+
+
+# ---- Public events ----
+def _device_from_ua(ua: str) -> str:
+    ua_low = (ua or "").lower()
+    if "mobile" in ua_low or "iphone" in ua_low or "android" in ua_low:
+        return "Mobile"
+    if "ipad" in ua_low or "tablet" in ua_low:
+        return "Tablet"
+    return "Desktop"
+
+
+@api_router.post("/public/event")
+async def public_event(body: EventBody, request: Request):
+    ua = request.headers.get("user-agent", "")
+    now = datetime.now(timezone.utc).isoformat()
+    device = body.device or _device_from_ua(ua)
+    doc = {
+        "id": str(uuid.uuid4()),
+        "ts": now,
+        "type": body.type,
+        "page": body.page,
+        "detail": body.detail,
+        "amount": body.amount,
+        "invoice_id": body.invoice_id,
+        "city": body.city,
+        "device": device,
+    }
+    await db.events.insert_one(doc)
+
+    # Side-effect on invoices
+    if body.type == "pix_copied" and body.invoice_id:
+        await db.invoices.update_one({"id": body.invoice_id}, {"$set": {"status": "copiado"}})
+        settings = await get_settings()
+        if settings.get("telegram_on_pix_copied"):
+            await send_telegram(settings, f"📋 <b>PIX COPIADO</b>\nValor: R$ {body.amount or 0:.2f}\nInvoice: {body.invoice_id[:8]}")
+    elif body.type == "order_confirmed" and body.invoice_id:
+        await db.invoices.update_one({"id": body.invoice_id}, {"$set": {"status": "pago"}})
+
+    if body.type == "page_view":
+        settings = await get_settings()
+        if settings.get("telegram_on_new_access"):
+            await send_telegram(settings, f"👁️ <b>Novo acesso</b>\nPágina: {body.page or '-'}\nDispositivo: {device}")
+
+    doc.pop("_id", None)
+    return doc
+
+
+@api_router.post("/public/invoice")
+async def public_invoice(body: InvoiceBody, request: Request):
+    ua = request.headers.get("user-agent", "")
+    now = datetime.now(timezone.utc).isoformat()
+    inv = {
+        "id": str(uuid.uuid4()),
+        "ts": now,
+        "document": body.document or "",
+        "amount": body.amount,
+        "city": body.city or "",
+        "device": body.device or _device_from_ua(ua),
+        "items_summary": body.items_summary or "",
+        "pix_code": body.pix_code or "",
+        "status": "gerado",
+    }
+    await db.invoices.insert_one(inv)
+    await db.events.insert_one({
+        "id": str(uuid.uuid4()), "ts": now, "type": "pix_generated",
+        "amount": body.amount, "invoice_id": inv["id"], "city": body.city,
+        "device": inv["device"], "detail": body.items_summary,
+    })
+    settings = await get_settings()
+    if settings.get("telegram_on_pix_generated"):
+        await send_telegram(
+            settings,
+            f"💸 <b>PIX GERADO</b>\nValor: R$ {body.amount:.2f}\nCidade: {body.city or '-'}\nDispositivo: {inv['device']}"
+        )
+    inv.pop("_id", None)
+    return inv
+
+
+@api_router.patch("/public/invoice/{invoice_id}")
+async def patch_invoice(invoice_id: str, body: InvoiceStatusBody):
+    await db.invoices.update_one({"id": invoice_id}, {"$set": {"status": body.status}})
+    return {"ok": True}
+
+
 app.include_router(api_router)
 
 app.add_middleware(
@@ -97,20 +409,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+
 
 @app.on_event("startup")
 async def start_index_build():
-    app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
+    app.state.index_task = asyncio.create_task(ensure_indexes())
+
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
-    app.state.index_task.cancel()  # stop a build still running before its client closes
+    app.state.index_task.cancel()
     with suppress(asyncio.CancelledError):
         await app.state.index_task
     client.close()

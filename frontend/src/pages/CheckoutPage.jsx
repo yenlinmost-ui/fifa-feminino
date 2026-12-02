@@ -14,17 +14,18 @@ import {
 } from "./cartStore";
 import { formatBRL } from "./flexGames";
 import "./checkout.css";
+import { createInvoice, trackEvent, fetchPixSettings } from "./analytics";
 
 /* ---------- helpers ---------- */
 function randomOrderNumber() {
   return "2027-" + Math.floor(1_000_000 + Math.random() * 9_000_000).toString();
 }
 
-function randomPixCode(amount) {
+function randomPixCode(amount, pixKey = "", beneficiary = "FIFA WWC 2027", city = "SAO PAULO") {
   const amt = Math.round(amount * 100).toString().padStart(4, "0");
   const txid = Math.random().toString(36).slice(2, 12).toUpperCase();
-  // Simplified BR Code payload (not valid for real banks, just for display)
-  return `00020101021226900014br.gov.bcb.pix2568pix.fifa2027.com/orders/${txid}52040000530398654${amt.length.toString().padStart(2,"0")}${amt}5802BR5913FIFA WWC 20276009SAO PAULO6304${txid.slice(0,4)}`;
+  const key = pixKey || `pix.fifa2027.com/orders/${txid}`;
+  return `00020101021226900014br.gov.bcb.pix2568${key}52040000530398654${amt.length.toString().padStart(2,"0")}${amt}5802BR59${beneficiary.length.toString().padStart(2,"0")}${beneficiary}60${city.length.toString().padStart(2,"0")}${city}6304${txid.slice(0,4)}`;
 }
 
 /* ---------- Progress stepper ---------- */
@@ -225,6 +226,8 @@ function StepPayment({ items, orderNumber, onBack, onConfirmed }) {
           onClose={() => setPixOpen(false)}
           onPaid={onConfirmed}
           onBackToCart={() => { setPixOpen(false); navigate("/ingressos"); }}
+          cityHint={(items[0]?.games?.[0]?.venue || "")}
+          itemsSummary={items.map(it => `${it.category?.name || ""} x${(it.qtyFull||0)+(it.qtyHalf||0)}`).join("; ")}
         />
       )}
     </div>
@@ -232,8 +235,40 @@ function StepPayment({ items, orderNumber, onBack, onConfirmed }) {
 }
 
 /* ---------- PIX modal ---------- */
-function PixModal({ amount, onClose, onPaid }) {
-  const code = useMemo(() => randomPixCode(amount), [amount]);
+function PixModal({ amount, onClose, onPaid, cityHint, itemsSummary }) {
+  const [pixSettings, setPixSettings] = useState(null);
+  const [invoiceId, setInvoiceId] = useState(null);
+
+  useEffect(() => {
+    (async () => {
+      const s = await fetchPixSettings();
+      setPixSettings(s || {});
+    })();
+  }, []);
+
+  const code = useMemo(() => {
+    if (!pixSettings) return "";
+    return randomPixCode(
+      amount,
+      pixSettings.pix_key || "",
+      (pixSettings.beneficiary_name || "FIFA WWC 2027").toUpperCase().slice(0, 25),
+      (pixSettings.beneficiary_city || "SAO PAULO").toUpperCase().slice(0, 15)
+    );
+  }, [pixSettings, amount]);
+
+  // Create invoice once (when code is ready) so dashboard sees it
+  useEffect(() => {
+    if (!code || invoiceId) return;
+    (async () => {
+      const inv = await createInvoice({
+        amount,
+        city: cityHint || pixSettings?.beneficiary_city || "",
+        items_summary: itemsSummary || "",
+        pix_code: code,
+      });
+      if (inv?.id) setInvoiceId(inv.id);
+    })();
+  }, [code, amount, cityHint, pixSettings, itemsSummary, invoiceId]);
   const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=0&data=${encodeURIComponent(code)}`;
 
   const [secondsLeft, setSecondsLeft] = useState(15 * 60); // 15 min
@@ -251,7 +286,6 @@ function PixModal({ amount, onClose, onPaid }) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch (_) {
-      // Fallback
       const el = document.createElement("textarea");
       el.value = code;
       document.body.appendChild(el);
@@ -261,6 +295,7 @@ function PixModal({ amount, onClose, onPaid }) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     }
+    trackEvent({ type: "pix_copied", amount, invoice_id: invoiceId, detail: itemsSummary });
   };
 
   // Close on Escape
@@ -297,7 +332,10 @@ function PixModal({ amount, onClose, onPaid }) {
           className="ck-btn ck-btn-primary ck-btn-block"
           style={{ marginTop: 10 }}
           data-testid="ck-pix-confirm"
-          onClick={onPaid}
+          onClick={() => {
+            trackEvent({ type: "order_confirmed", amount, invoice_id: invoiceId });
+            onPaid();
+          }}
         >
           Já paguei (simular confirmação)
         </button>

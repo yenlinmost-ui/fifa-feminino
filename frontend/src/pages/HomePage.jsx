@@ -2,10 +2,13 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { homeHtml } from "./homeHtml";
 import "./home.css";
+import { trackEvent } from "./analytics";
 
 export default function HomePage() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => { trackEvent({ type: "page_view", page: "home" }); }, []);
 
   useEffect(() => {
     const target = new Date("2027-06-24T00:00:00-03:00").getTime();

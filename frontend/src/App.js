@@ -8,6 +8,7 @@ import FlexPackagePage from "@/pages/FlexPackagePage";
 import BrazilPackagePage from "@/pages/BrazilPackagePage";
 import ArenaPackagePage from "@/pages/ArenaPackagePage";
 import CheckoutPage from "@/pages/CheckoutPage";
+import AdminPanelPage from "@/pages/AdminPanelPage";
 
 function App() {
   return (
@@ -22,6 +23,7 @@ function App() {
           <Route path="/pacotes/passaporte-selecao-brasileira" element={<BrazilPackagePage />} />
           <Route path="/pacotes/passaporte-arena/:cityId" element={<ArenaPackagePage />} />
           <Route path="/checkout" element={<CheckoutPage />} />
+          <Route path="/donaspainel" element={<AdminPanelPage />} />
         </Routes>
       </BrowserRouter>
     </div>
