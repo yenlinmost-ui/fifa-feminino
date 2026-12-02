@@ -70,6 +70,41 @@ const MONTHS = [
 const YEARS = Array.from({ length: 101 }, (_, i) => 2026 - i);
 const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
 
+// Aplica máscara 000.000.000-00
+function maskCPF(value) {
+  const digits = value.replace(/\D/g, "").slice(0, 11);
+  const p1 = digits.slice(0, 3);
+  const p2 = digits.slice(3, 6);
+  const p3 = digits.slice(6, 9);
+  const p4 = digits.slice(9, 11);
+  let out = p1;
+  if (digits.length > 3) out += "." + p2;
+  if (digits.length > 6) out += "." + p3;
+  if (digits.length > 9) out += "-" + p4;
+  return out;
+}
+
+// Valida CPF usando algoritmo dos dígitos verificadores
+function isValidCPF(value) {
+  const cpf = value.replace(/\D/g, "");
+  if (cpf.length !== 11) return false;
+  if (/^(\d)\1{10}$/.test(cpf)) return false; // todos iguais
+
+  let sum = 0;
+  for (let i = 0; i < 9; i++) sum += parseInt(cpf[i], 10) * (10 - i);
+  let d1 = (sum * 10) % 11;
+  if (d1 === 10) d1 = 0;
+  if (d1 !== parseInt(cpf[9], 10)) return false;
+
+  sum = 0;
+  for (let i = 0; i < 10; i++) sum += parseInt(cpf[i], 10) * (11 - i);
+  let d2 = (sum * 10) % 11;
+  if (d2 === 10) d2 = 0;
+  if (d2 !== parseInt(cpf[10], 10)) return false;
+
+  return true;
+}
+
 export default function LoginPage() {
   const navigate = useNavigate();
   const [form, setForm] = useState({
@@ -80,12 +115,35 @@ export default function LoginPage() {
     month: "",
     year: "",
     country: "",
+    cpf: "",
     gender: "",
     language: "",
   });
+  const [cpfTouched, setCpfTouched] = useState(false);
 
   const update = (field) => (e) =>
     setForm((prev) => ({ ...prev, [field]: e.target.value }));
+
+  const handleCountryChange = (e) => {
+    const value = e.target.value;
+    setForm((prev) => ({
+      ...prev,
+      country: value,
+      // Limpa CPF se mudar de Brasil para outro país
+      cpf: value === "BRA" ? prev.cpf : "",
+    }));
+    if (value !== "BRA") setCpfTouched(false);
+  };
+
+  const handleCpfChange = (e) => {
+    const masked = maskCPF(e.target.value);
+    setForm((prev) => ({ ...prev, cpf: masked }));
+  };
+
+  const isBrazil = form.country === "BRA";
+  const cpfValid = isValidCPF(form.cpf);
+  const showCpfError =
+    isBrazil && cpfTouched && form.cpf.length > 0 && !cpfValid;
 
   const emailValid = useMemo(
     () => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim()),
@@ -93,7 +151,7 @@ export default function LoginPage() {
   );
 
   const allFilled = useMemo(() => {
-    return (
+    const base =
       form.firstname.trim() &&
       form.lastname.trim() &&
       emailValid &&
@@ -102,9 +160,11 @@ export default function LoginPage() {
       form.year &&
       form.country &&
       form.gender &&
-      form.language
-    );
-  }, [form, emailValid]);
+      form.language;
+    if (!base) return false;
+    if (isBrazil && !cpfValid) return false;
+    return true;
+  }, [form, emailValid, isBrazil, cpfValid]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -231,7 +291,7 @@ export default function LoginPage() {
                   id="country"
                   name="country"
                   value={form.country}
-                  onChange={update("country")}
+                  onChange={handleCountryChange}
                 >
                   <option value="" disabled hidden>Escolha o país</option>
                   {COUNTRIES.map(([code, name]) => (
@@ -239,6 +299,32 @@ export default function LoginPage() {
                   ))}
                 </select>
               </div>
+
+              {isBrazil && (
+                <div className="fifa-field">
+                  <label htmlFor="cpf">CPF</label>
+                  <input
+                    type="text"
+                    id="cpf"
+                    name="cpf"
+                    value={form.cpf}
+                    onChange={handleCpfChange}
+                    onBlur={() => setCpfTouched(true)}
+                    placeholder="000.000.000-00"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    maxLength={14}
+                    aria-invalid={showCpfError}
+                    className={showCpfError ? "fifa-input-error" : ""}
+                    data-testid="input-cpf"
+                  />
+                  {showCpfError && (
+                    <p className="fifa-field-error" data-testid="cpf-error">
+                      CPF inválido
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div className="fifa-field">
                 <label htmlFor="gender">Gênero</label>

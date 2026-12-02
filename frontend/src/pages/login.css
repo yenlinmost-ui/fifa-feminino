@@ -190,6 +190,18 @@
   border-bottom-color: #0a71b4;
 }
 
+.fifa-field input.fifa-input-error,
+.fifa-field input.fifa-input-error:focus {
+  border-bottom-color: #e40046;
+}
+
+.fifa-field-error {
+  color: #e40046;
+  font-size: 13px;
+  font-weight: 500;
+  margin: 4px 0 0;
+}
+
 .fifa-field select {
   cursor: pointer;
   appearance: none;
