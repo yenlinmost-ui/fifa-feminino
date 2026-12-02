@@ -54,11 +54,8 @@ export default function RegisterStep2() {
     if (!canSubmit) return;
     setSubmitting(true);
     setTimeout(() => {
-      // Placeholder — conclusão do cadastro
-      alert("Cadastro concluído! (placeholder)");
-      setSubmitting(false);
-      navigate("/");
-    }, 1000);
+      navigate("/ingressos");
+    }, 2000);
   };
 
   return (

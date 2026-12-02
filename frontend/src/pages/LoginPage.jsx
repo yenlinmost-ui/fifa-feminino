@@ -170,6 +170,19 @@ export default function LoginPage() {
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!allFilled || loading) return;
+    // Salva o nome para a próxima etapa / páginas posteriores
+    try {
+      sessionStorage.setItem(
+        "fifa_user",
+        JSON.stringify({
+          firstname: form.firstname.trim(),
+          lastname: form.lastname.trim(),
+          email: form.email.trim(),
+          country: form.country,
+          language: form.language,
+        })
+      );
+    } catch (_) {}
     setLoading(true);
     setTimeout(() => {
       navigate("/cadastro/passo-2");
