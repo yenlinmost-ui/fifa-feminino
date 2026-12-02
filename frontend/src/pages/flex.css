@@ -6,6 +6,29 @@
   background: #ffffff;
 }
 
+/* ------------------------------------------------------------------
+   Step 1 card width fix
+   The ingested HTML wraps every step in a flex container (`.content`)
+   whose child `.wwc-step1` collapses to its content width because
+   it has `flex: 0 1 auto`. In the original FIFA page the card fills
+   100% of the row. We enforce that here.
+------------------------------------------------------------------ */
+.flex-page-wrap .tickets-page-inner .wwc-step1 {
+  width: 100%;
+  flex: 1 1 100%;
+  box-sizing: border-box;
+}
+
+/* Keep the row behaving like a single-column stack in case the layout
+   decides to render multiple children side-by-side. */
+.flex-page-wrap .tickets-page-inner .main_content_package .content,
+.flex-page-wrap .tickets-page-inner .main_content_tickets .content,
+.flex-page-wrap .tickets-page-inner .main_content_fare .content {
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+}
+
 /* On phones, make the match slot and category radio rows readable even when
    the original desktop layout tries to fit everything in one tight row. */
 @media (max-width: 768px) {
