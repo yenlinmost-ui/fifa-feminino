@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { flexHtml } from "./flexHtml";
+import "./tickets.css";
+import "./flex.css";
+import "./flexDynamic.css";
 import {
   getCart,
   getCartTotal,
@@ -58,42 +63,7 @@ function SecureBox() {
   );
 }
 
-/* ---------- Page header (FIFA + partners bar) ---------- */
-function CheckoutHeader({ onBack }) {
-  let user = null;
-  try {
-    const raw = localStorage.getItem("fifa_user");
-    if (raw) user = JSON.parse(raw);
-  } catch (_) { /* ignore */ }
-  const name = (user && `${user.firstname || ""} ${user.lastname || ""}`.trim()) || "CONVIDADO";
-  const nav = useNavigate();
-  return (
-    <header className="ck-topbar">
-      <div className="ck-topbar-inner">
-        <div className="ck-topbar-left">
-          <span className="ck-fifa">FIFA</span>
-          <span className="ck-wwc">WOMEN&apos;S WORLD CUP · BRASIL 2027</span>
-        </div>
-        <div className="ck-topbar-right">
-          <button type="button" className="ck-link" onClick={() => nav("/ingressos")}>
-            COMPRAR PACOTES DE INGRESSOS
-          </button>
-          <span className="ck-user">{name.toUpperCase()}</span>
-          <button
-            type="button"
-            className="ck-link ck-logout"
-            onClick={() => {
-              try { localStorage.removeItem("fifa_user"); } catch (_) { /* ignore */ }
-              nav("/login");
-            }}
-          >
-            SAIR
-          </button>
-        </div>
-      </div>
-    </header>
-  );
-}
+/* ---------- Page header replaced by flex chrome; placeholder removed ---------- */
 
 /* ---------- Step 1: Resumo ---------- */
 function StepSummary({ items, onContinue }) {
@@ -396,6 +366,27 @@ function StepConfirmation({ orderNumber, items, total, totalTickets }) {
   );
 }
 
+/* ---------- helpers for chrome ---------- */
+function escapeForHtmlAttribute(s) {
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/'/g, "&#39;");
+}
+function readUserName() {
+  try {
+    const raw = localStorage.getItem("fifa_user");
+    if (!raw) return "CONVIDADO";
+    const u = JSON.parse(raw);
+    const full = `${u.firstname || ""} ${u.lastname || ""}`.trim();
+    return (full || "CONVIDADO").toUpperCase();
+  } catch (_) {
+    return "CONVIDADO";
+  }
+}
+
 /* ---------- Page ---------- */
 export default function CheckoutPage() {
   const navigate = useNavigate();
@@ -407,6 +398,89 @@ export default function CheckoutPage() {
     return () => unsub();
   }, []);
 
+  // Reuse the same chrome (FIFA header iframe + footer) as the other pages,
+  // and inject the checkout content in place of the static Step 1 section.
+  const html = useMemo(() => {
+    const userName = escapeForHtmlAttribute(readUserName());
+    let out = flexHtml.split("HIGOR DA SILVA").join(userName);
+    out = out.replace(
+      '<a href=# class=&quot;logout fp-menu-item last&quot; style=text-transform:uppercase>SAIR</a>',
+      '<a href=# class=&quot;logout fp-menu-item last&quot; style=text-transform:uppercase onclick=&quot;window.parent.postMessage({type:\'fifa-logout\'},\'*\');return false;&quot;>SAIR</a>'
+    );
+    out = out.replace(
+      "<h1 class=wwc-hero-title>Passaporte Flex</h1>",
+      "<h1 class=wwc-hero-title>Finalizar compra</h1>"
+    );
+    out = out.replace(
+      "<strong>Escreva a sua própria história.</strong>",
+      "<strong>Último passo. Um país inteiro na torcida.</strong>"
+    );
+    out = out.replace(
+      " Escolha três jogos nas diferentes cidades-sede.",
+      " Confira o resumo, pague por PIX e receba a confirmação em instantes."
+    );
+    return out;
+  }, []);
+  const innerHtml = useMemo(() => ({ __html: html }), [html]);
+
+  // Listen for the SAIR message from the iframe
+  useEffect(() => {
+    const onMessage = (ev) => {
+      if (ev && ev.data && ev.data.type === "fifa-logout") {
+        try { localStorage.removeItem("fifa_user"); } catch (_) { /* ignore */ }
+        navigate("/login");
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [navigate]);
+
+  // Wire the floating cart icon so users can still inspect the cart
+  useEffect(() => {
+    const cartEl = document.querySelector(".wwf-cart");
+    if (!cartEl) return;
+    const open = (e) => { e.preventDefault(); e.stopPropagation(); goto(1); };
+    cartEl.addEventListener("click", open);
+    return () => cartEl.removeEventListener("click", open);
+  }, [html]);
+
+  // Handle in-chrome clicks (wwc-back, SAIR anchors from the static HTML)
+  const handleClick = (e) => {
+    const a = e.target.closest("a");
+    if (!a) return;
+    const href = a.getAttribute("href") || "";
+    const text = (a.textContent || "").trim().toLowerCase();
+    if (a.classList.contains("wwc-back") || text.includes("todos os pacotes de ingressos")) {
+      e.preventDefault();
+      navigate("/ingressos");
+      return;
+    }
+    if (text === "sair" || text.includes("sair")) {
+      e.preventDefault();
+      try { localStorage.removeItem("fifa_user"); } catch (_) { /* ignore */ }
+      navigate("/login");
+      return;
+    }
+    if (!href || href === "#" || href.startsWith("http") || href.startsWith("//")) {
+      e.preventDefault();
+    }
+  };
+
+  // Mount node for the checkout content
+  const [mountNode, setMountNode] = useState(null);
+  useEffect(() => {
+    const anchor =
+      document.getElementById("main_content_package_lines") ||
+      document.getElementById("wwc_step_category");
+    if (!anchor || !anchor.parentNode) return;
+    let node = document.getElementById("ck-mount");
+    const created = !node;
+    if (!node) { node = document.createElement("div"); node.id = "ck-mount"; }
+    if (node !== anchor.previousSibling) anchor.parentNode.insertBefore(node, anchor);
+    setMountNode(node);
+    return () => { if (created && node && node.parentNode) node.parentNode.removeChild(node); };
+  }, [html]);
+
   const step = Number(sp.get("step") || 1);
   const goto = (n) => {
     const params = new URLSearchParams(sp);
@@ -415,12 +489,10 @@ export default function CheckoutPage() {
     window.scrollTo(0, 0);
   };
 
-  // Keep the order number stable across steps
   const orderRef = useRef(null);
   if (!orderRef.current) orderRef.current = randomOrderNumber();
   const orderNumber = orderRef.current;
 
-  // Snapshot of the order for step 3 (because cart will be cleared)
   const confirmedRef = useRef(null);
 
   const handleConfirmed = () => {
@@ -437,42 +509,37 @@ export default function CheckoutPage() {
     goto(3);
   };
 
-  // If empty cart and user tries to access step 2 (not after a confirmed payment), send back
   useEffect(() => {
     if (items.length === 0 && step === 2 && !confirmedRef.current) goto(1);
   }, [items, step]);
 
-  return (
-    <div className="ck-page" data-testid="checkout-page">
-      <CheckoutHeader />
-      <div className="ck-container">
-        <Stepper current={step} />
+  const content = (
+    <div className="ck-wrap">
+      <Stepper current={step} />
+      {step === 1 && <StepSummary items={items} onContinue={() => goto(2)} />}
+      {step === 2 && (
+        <StepPayment
+          items={items}
+          orderNumber={orderNumber}
+          onBack={() => goto(1)}
+          onConfirmed={handleConfirmed}
+        />
+      )}
+      {step === 3 && (
+        <StepConfirmation
+          orderNumber={orderNumber}
+          items={confirmedRef.current ? confirmedRef.current.items : items}
+          total={confirmedRef.current ? confirmedRef.current.total : 0}
+          totalTickets={confirmedRef.current ? confirmedRef.current.totalTickets : 0}
+        />
+      )}
+    </div>
+  );
 
-        {step === 1 && <StepSummary items={items} onContinue={() => goto(2)} />}
-        {step === 2 && (
-          <StepPayment
-            items={items}
-            orderNumber={orderNumber}
-            onBack={() => goto(1)}
-            onConfirmed={handleConfirmed}
-          />
-        )}
-        {step === 3 && (
-          <StepConfirmation
-            orderNumber={orderNumber}
-            items={confirmedRef.current ? confirmedRef.current.items : items}
-            total={confirmedRef.current ? confirmedRef.current.total : 0}
-            totalTickets={confirmedRef.current ? confirmedRef.current.totalTickets : 0}
-          />
-        )}
-      </div>
-      <footer className="ck-footer">
-        <span>FIFA</span>
-        <nav>
-          <button type="button" onClick={() => navigate("/ingressos")}>Ingressos</button>
-          <button type="button" onClick={() => navigate("/")}>Início</button>
-        </nav>
-      </footer>
+  return (
+    <div data-testid="checkout-page" onClick={handleClick} onSubmit={(e) => e.preventDefault()}>
+      <div dangerouslySetInnerHTML={innerHtml} />
+      {mountNode && createPortal(content, mountNode)}
     </div>
   );
 }

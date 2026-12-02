@@ -252,3 +252,20 @@ frontend:
 agent_communication:
   - agent: "testing"
     message: "Checkout flow fully verified, no issues. (frontend/.env and test_credentials.md absent; used localhost:3000 as requested.)"
+
+## Checkout REBUILT with flex chrome (testing agent)
+frontend:
+  - task: "Rebuilt checkout /checkout using flexHtml chrome (header iframe + hero + footer), 3-step PIX flow"
+    implemented: true
+    working: true
+    file: "src/pages/CheckoutPage.jsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "PASS steps 1-10. Header (FIFA, WWC logo, Visa, PT, COMPRAR PACOTES, HIGOR DA SILVA, SAIR), hero 'Finalizar compra' + tagline, back link, stepper, ck-items, total R$ 386,00; step2 chrome persists, pay amount 386,00; PIX modal (logo, QR, timer, code, copy, confirm); step3 'Pedido confirmado!', order matches, 386,00, higor@test.com, header+footer present; Comprar outros pacotes -> /ingressos; SAIR in iframe -> /login & fifa_user cleared; hero back link -> /ingressos; floating cart (.wwf-cart) from step=2 -> step=1. Only console noise: CSP errors from sandboxed header iframe (pre-existing). No code modified."
+agent_communication:
+  - agent: "testing"
+    message: "Rebuilt checkout fully verified, no issues. Screenshots for steps 3,4,5,6 captured in .screenshots (s3,s4,s5,s6,s10)."
