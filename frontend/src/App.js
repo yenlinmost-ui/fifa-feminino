@@ -5,6 +5,7 @@ import LoginPage from "@/pages/LoginPage";
 import RegisterStep2 from "@/pages/RegisterStep2";
 import TicketsPage from "@/pages/TicketsPage";
 import FlexPackagePage from "@/pages/FlexPackagePage";
+import CheckoutPage from "@/pages/CheckoutPage";
 
 function App() {
   return (
@@ -16,6 +17,7 @@ function App() {
           <Route path="/cadastro/passo-2" element={<RegisterStep2 />} />
           <Route path="/ingressos" element={<TicketsPage />} />
           <Route path="/pacotes/passaporte-flex" element={<FlexPackagePage />} />
+          <Route path="/checkout" element={<CheckoutPage />} />
         </Routes>
       </BrowserRouter>
     </div>

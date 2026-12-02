@@ -117,3 +117,20 @@ frontend:
 agent_communication:
   - agent: "testing"
     message: "Mobile validation done, no code modified. See summary."
+
+## Cart drawer / checkout feature validation (testing agent)
+frontend:
+  - task: "Passaporte Flex cart drawer, badge, add-to-cart/checkout buttons, /checkout page, localStorage persistence"
+    implemented: true
+    working: true
+    file: "src/pages/FlexPackagePage.jsx, CheckoutPage.jsx, cartStore.js"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "All 15 steps PASS: empty drawer (Carrinho (0), R$ 0,00, Esvaziar/Finalizar disabled), close, 3 games + Cat1 + 2 inteiras = R$ 360,00, add-to-cart toast shows/auto-dismisses, badge 2, counter reset 0/3, buttons disabled after reset, drawer item details correct, 2nd pack (Cat3 meia) badge 3 total R$ 405,00, drawer->/checkout shows both items and R$ 405,00, checkout-pay alert 'Em breve: integração de pagamento.', badge persists after reload (3), Esvaziar -> empty state + badge hidden + localStorage []. Also pf-checkout-btn direct flow -> /checkout works. Minor: after add-to-cart the pf-summary is hidden (category reset) so buttons only exist after re-picking category (disabled then). Only console msg: CSP meta warning from static HTML."
+agent_communication:
+  - agent: "testing"
+    message: "Cart feature fully verified, no code modified. Test cart cleaned from localStorage."

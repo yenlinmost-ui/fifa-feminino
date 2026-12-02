@@ -1,10 +1,20 @@
-import { useEffect, useMemo, useState, useRef } from "react";
+import { useEffect, useMemo, useState, useRef, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { flexHtml } from "./flexHtml";
 import "./tickets.css";
 import "./flex.css";
 import "./flexDynamic.css";
 import { FLEX_GAMES, CATEGORIES, formatBRL } from "./flexGames";
+import {
+  addFlexToCart,
+  getCart,
+  getCartCount,
+  getCartTotal,
+  removeFromCart,
+  clearCart,
+  subscribe as subscribeCart,
+} from "./cartStore";
 
 function escapeForHtmlAttribute(s) {
   return String(s)
@@ -127,7 +137,7 @@ function GameCard({ game, onChange }) {
 }
 
 /* ---------- Main dynamic section ---------- */
-function FlexDynamicSection() {
+function FlexDynamicSection({ onAddedToCart, onCheckout }) {
   // Picks: array of 3 slots, each null or a game
   const [picks, setPicks] = useState([null, null, null]);
   // Which slot is currently being edited (open to pick/change). null means none open.
@@ -451,28 +461,59 @@ function FlexDynamicSection() {
               )}
 
               <div className="pf-summary" data-testid="pf-summary">
-                <div>
-                  <div className="pf-summary-label">Total</div>
-                  <div className="pf-summary-value" data-testid="pf-grand-total">{formatBRL(grandTotal)}</div>
-                  <div className="pf-summary-detail">
-                    {totalPackages} pacote{totalPackages === 1 ? "" : "s"} × 3 jogos = {totalTickets} ingressos
+                <div className="pf-summary-top">
+                  <div>
+                    <div className="pf-summary-label">Total</div>
+                    <div className="pf-summary-value" data-testid="pf-grand-total">{formatBRL(grandTotal)}</div>
+                    <div className="pf-summary-detail">
+                      {totalPackages} pacote{totalPackages === 1 ? "" : "s"} × 3 jogos = {totalTickets} ingressos
+                    </div>
                   </div>
                 </div>
-                <button type="button"
-                  className="pf-summary-cta"
-                  disabled={!canCheckout}
-                  data-testid="pf-checkout-btn"
-                  onClick={() => {
-                    if (!canCheckout) return;
-                    alert(
-                      `Pedido:\n${picks.map((p) => `• ${p.label} · ${p.shortDate} · ${p.venue}`).join("\n")}\n\n` +
-                      `Categoria: ${selectedCategory.name}\nInteiras: ${qty.full} · Meias: ${qty.half}\n` +
-                      `Total: ${formatBRL(grandTotal)}`
-                    );
-                  }}
-                >
-                  Finalizar compra
-                </button>
+                <div className="pf-summary-actions">
+                  <button
+                    type="button"
+                    className="pf-btn-secondary"
+                    disabled={!canCheckout}
+                    data-testid="pf-add-to-cart-btn"
+                    onClick={() => {
+                      if (!canCheckout) return;
+                      addFlexToCart({
+                        games: picks,
+                        category: selectedCategory,
+                        qtyFull: qty.full,
+                        qtyHalf: qty.half,
+                      });
+                      // Reset selections after adding to cart
+                      setPicks([null, null, null]);
+                      setEditingSlot(0);
+                      setCategoryId(null);
+                      setQty({ full: 0, half: 0 });
+                      if (onAddedToCart) onAddedToCart();
+                    }}
+                  >
+                    Adicionar ao carrinho
+                  </button>
+                  <button
+                    type="button"
+                    className="pf-summary-cta"
+                    disabled={!canCheckout}
+                    data-testid="pf-checkout-btn"
+                    onClick={() => {
+                      if (!canCheckout) return;
+                      // Add current selection to cart and go straight to checkout
+                      addFlexToCart({
+                        games: picks,
+                        category: selectedCategory,
+                        qtyFull: qty.full,
+                        qtyHalf: qty.half,
+                      });
+                      if (onCheckout) onCheckout();
+                    }}
+                  >
+                    Finalizar compra
+                  </button>
+                </div>
               </div>
             </>
           )}
@@ -490,8 +531,72 @@ export default function FlexPackagePage() {
     return flexHtml.split("HIGOR DA SILVA").join(userName);
   }, []);
 
+  // Memoize the dangerouslySetInnerHTML prop so React doesn't re-apply innerHTML on
+  // every re-render (which would wipe out #pf-dynamic-mount, the badge, and listeners).
+  const innerHtml = useMemo(() => ({ __html: html }), [html]);
+
+  const [cartItems, setCartItems] = useState(getCart());
+  const [cartOpen, setCartOpen] = useState(false);
+  const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
+
+  useEffect(() => {
+    const unsub = subscribeCart(setCartItems);
+    return () => unsub();
+  }, []);
+
   useEffect(() => {
     window.scrollTo(0, 0);
+  }, []);
+
+  // Wire the floating cart icon in the static HTML to open our drawer, and render a badge.
+  useEffect(() => {
+    const cartEl = document.querySelector(".wwf-cart");
+    if (!cartEl) return;
+
+    const open = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setCartOpen(true);
+    };
+    cartEl.addEventListener("click", open);
+
+    // Mount a badge node
+    const badge = document.createElement("span");
+    badge.className = "pf-cart-badge";
+    badge.setAttribute("data-testid", "pf-cart-badge");
+    badge.textContent = "";
+    badge.style.display = "none";
+    cartEl.appendChild(badge);
+
+    return () => {
+      cartEl.removeEventListener("click", open);
+      if (badge && badge.parentNode === cartEl) cartEl.removeChild(badge);
+    };
+  }, [html]);
+
+  // Keep badge content in sync with cart
+  useEffect(() => {
+    const badge = document.querySelector(".wwf-cart .pf-cart-badge");
+    if (!badge) return;
+    const n = getCartCount();
+    if (n > 0) {
+      badge.textContent = String(n);
+      badge.style.display = "inline-flex";
+    } else {
+      badge.textContent = "";
+      badge.style.display = "none";
+    }
+  }, [cartItems]);
+
+  const showToast = useCallback((message) => {
+    setToast(message);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 2200);
+  }, []);
+
+  useEffect(() => () => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
   }, []);
 
   const handleClick = (e) => {
@@ -517,29 +622,186 @@ export default function FlexPackagePage() {
     }
   };
 
-  // Inject our dynamic React section into the static HTML. We render the static HTML, then
-  // mount our dynamic section right before the (now hidden) #wwc_step_category node.
-  const dynamicMountRef = useRef(null);
+  // Create a mount point in the DOM that sits just before the hidden static Step 1,
+  // and portal the dynamic React section into it. This avoids moving React-controlled nodes.
+  const [mountNode, setMountNode] = useState(null);
 
   useEffect(() => {
-    // Insert our dynamic React section in place of the hidden static Step 1 section,
-    // so it appears where the user expects (above step 2, replacing the duplicated static block).
     const anchor =
       document.getElementById("main_content_package_lines") ||
       document.getElementById("wwc_step_category");
-    const dyn = dynamicMountRef.current;
-    if (anchor && dyn && anchor.parentNode) {
-      anchor.parentNode.insertBefore(dyn, anchor);
+    if (!anchor || !anchor.parentNode) return;
+
+    let node = document.getElementById("pf-dynamic-mount");
+    const created = !node;
+    if (!node) {
+      node = document.createElement("div");
+      node.id = "pf-dynamic-mount";
     }
+    if (node !== anchor.previousSibling) {
+      anchor.parentNode.insertBefore(node, anchor);
+    }
+    setMountNode(node);
+
+    return () => {
+      if (created && node && node.parentNode) {
+        node.parentNode.removeChild(node);
+      }
+    };
   }, [html]);
+
+  const goToCheckout = () => {
+    setCartOpen(false);
+    navigate("/checkout");
+  };
 
   return (
     <div data-testid="flex-page" onClick={handleClick} onSubmit={(e) => e.preventDefault()}>
-      <div dangerouslySetInnerHTML={{ __html: html }} />
-      {/* Dynamic section - starts at the bottom of the page, then is moved before #wwc_step_category on mount */}
-      <div ref={dynamicMountRef}>
-        <FlexDynamicSection />
-      </div>
+      <div dangerouslySetInnerHTML={innerHtml} />
+      {mountNode &&
+        createPortal(
+          <FlexDynamicSection
+            onAddedToCart={() => showToast("Adicionado ao carrinho")}
+            onCheckout={goToCheckout}
+          />,
+          mountNode
+        )}
+
+      {cartOpen && (
+        <CartDrawer
+          items={cartItems}
+          onClose={() => setCartOpen(false)}
+          onCheckout={goToCheckout}
+        />
+      )}
+
+      {toast && (
+        <div className="pf-toast" data-testid="pf-toast">
+          <span className="pf-toast-check">✓</span>
+          {toast}
+        </div>
+      )}
     </div>
+  );
+}
+
+/* ---------- Cart Drawer ---------- */
+function CartDrawer({ items, onClose, onCheckout }) {
+  const total = getCartTotal();
+  const count = items.reduce((acc, it) => acc + (it.qtyFull || 0) + (it.qtyHalf || 0), 0);
+
+  useEffect(() => {
+    const onEsc = (e) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onEsc);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onEsc);
+      document.body.style.overflow = prev;
+    };
+  }, [onClose]);
+
+  return (
+    <>
+      <div className="pf-cart-backdrop" onClick={onClose} data-testid="pf-cart-backdrop" />
+      <aside className="pf-cart-drawer" role="dialog" aria-label="Carrinho" data-testid="pf-cart-drawer">
+        <div className="pf-cart-head">
+          <div className="pf-cart-head-title">Carrinho ({count})</div>
+          <button type="button" className="pf-cart-close" aria-label="Fechar" onClick={onClose} data-testid="pf-cart-close">
+            ✕
+          </button>
+        </div>
+
+        <div className="pf-cart-body">
+          {items.length === 0 ? (
+            <div className="pf-cart-empty" data-testid="pf-cart-empty">
+              <div className="pf-cart-empty-icon">
+                <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true">
+                  <path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM1 2v2h2l3.6 7.6-1.4 2.4A2 2 0 0 0 7 17h12v-2H7.4l1.1-2h7.5a2 2 0 0 0 1.7-1l3.6-6.5A1 1 0 0 0 20.4 4H5.2l-.9-2H1z" />
+                </svg>
+              </div>
+              <div className="pf-cart-empty-title">Seu carrinho está vazio</div>
+              <div className="pf-cart-empty-sub">
+                Monte o seu Passaporte Flex e clique em &quot;Adicionar ao carrinho&quot; para começar.
+              </div>
+            </div>
+          ) : (
+            items.map((it) => (
+              <div className="pf-cart-item" key={it.id} data-testid={`pf-cart-item-${it.id}`}>
+                <div className="pf-cart-item-head">
+                  <div className="pf-cart-item-title">Passaporte Flex</div>
+                  <button
+                    type="button"
+                    className="pf-cart-item-remove"
+                    aria-label="Remover do carrinho"
+                    onClick={() => removeFromCart(it.id)}
+                    data-testid={`pf-cart-remove-${it.id}`}
+                  >
+                    ✕
+                  </button>
+                </div>
+                {it.games.map((g) => (
+                  <div className="pf-cart-game" key={g.id}>
+                    <span className="pf-cart-game-num">{g.id}</span>
+                    <div className="pf-cart-game-line">
+                      <b>{g.teams}</b>
+                      <span>{g.shortDate} · {g.venue}</span>
+                    </div>
+                  </div>
+                ))}
+                <div className="pf-cart-item-meta">
+                  <span
+                    className="pf-cart-item-meta-cat"
+                    style={{ ["--bar"]: it.category.barColor }}
+                  >
+                    {it.category.name}
+                  </span>
+                  <span>
+                    {it.qtyFull > 0 && `${it.qtyFull} inteira${it.qtyFull === 1 ? "" : "s"}`}
+                    {it.qtyFull > 0 && it.qtyHalf > 0 && " · "}
+                    {it.qtyHalf > 0 && `${it.qtyHalf} meia${it.qtyHalf === 1 ? "" : "s"}`}
+                  </span>
+                  <span data-testid={`pf-cart-item-subtotal-${it.id}`}>
+                    {formatBRL(
+                      (it.category.priceFull || 0) * (it.qtyFull || 0) +
+                      (it.category.priceHalf || 0) * (it.qtyHalf || 0)
+                    )}
+                  </span>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="pf-cart-foot">
+          <div className="pf-cart-foot-row">
+            <span className="pf-cart-foot-label">Total</span>
+            <span className="pf-cart-foot-total" data-testid="pf-cart-total">{formatBRL(total)}</span>
+          </div>
+          <div className="pf-cart-foot-actions">
+            <button
+              type="button"
+              className="pf-cart-foot-clear"
+              onClick={() => clearCart()}
+              disabled={items.length === 0}
+              data-testid="pf-cart-clear"
+            >
+              Esvaziar
+            </button>
+            <button
+              type="button"
+              className="pf-cart-foot-checkout"
+              onClick={onCheckout}
+              disabled={items.length === 0}
+              data-testid="pf-cart-checkout"
+            >
+              Finalizar compra
+            </button>
+          </div>
+        </div>
+      </aside>
+    </>
   );
 }
