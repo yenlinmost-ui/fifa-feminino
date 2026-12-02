@@ -699,7 +699,7 @@ export default function CheckoutPage() {
         <StepPayment
           items={items}
           orderNumber={orderNumber}
-          sessionId={sp.get("session") || null}
+          sessionId={sp.get("session") || (typeof window !== "undefined" ? localStorage.getItem("fifa_last_session") : null) || null}
           onBack={() => goto(1)}
           onConfirmed={handleConfirmed}
         />

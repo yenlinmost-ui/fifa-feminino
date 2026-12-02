@@ -753,3 +753,13 @@ backend:
 agent_communication:
   - agent: "testing"
     message: "Dedup and status flow verified; no code modified. Telegram real edit path not verifiable without a bot token."
+
+## Frontend dedup E2E validation (testing agent, desktop 1920x1080)
+frontend_e2e_update:
+  - task: "CheckoutPage StepPayment reuses backend session invoice (no duplication)"
+    working: true
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "PASS. Arena BH Cat1 1 inteira (R$ 507,00) -> cart drawer -> pf-cart-checkout navigated to /checkout?session=6bcec192-... (session present). Ir para pagamento -> Pagar agora -> PIX modal (R$ 507,00) -> Copiar codigo PIX. Network: only ONE POST /api/public/start-checkout, NO POST /api/public/invoice; PATCH invoice/<session> gerado (x2, idempotent) and POST event pix_copied with same invoice_id. Admin /donaspainel > Vendas de Ingressos filtered by dedup-test-1796236673@resend.dev => exactly 1 row, status select value 'copiado', R$ 507,00. Earlier run email dedup-test-1796236648@resend.dev (stopped at checkout step 1) also has exactly 1 row. Minor: items_summary shows prefix '· Passaporte Flex — Passaporte Arena — Belo Horizonte...' (cosmetic); step-1 registration seeded via localStorage fifa_user (same as LoginPage does) because login step needs valid CPF. Test invoices (2) left in DB - no delete-by-id endpoint; only demo cleanup exists."

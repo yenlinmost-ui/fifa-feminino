@@ -505,11 +505,15 @@ export default function BrazilPackagePage() {
 
   const goToCheckout = async () => {
     setCartOpen(false);
+    // Cria a sessão no backend (também dispara o e-mail "Compra realizada")
+    // e já leva o session_id para o CheckoutPage para EVITAR DUPLICAÇÃO da invoice.
+    let sessionId = null;
     try {
       const { startCheckoutSession } = await import("./checkoutSession");
-      startCheckoutSession().catch(() => {});
+      const res = await startCheckoutSession();
+      if (res && res.ok && res.session_id) sessionId = res.session_id;
     } catch (_) { /* ignore */ }
-    navigate("/checkout");
+    navigate(sessionId ? `/checkout?session=${encodeURIComponent(sessionId)}` : "/checkout");
   };
 
   return (
