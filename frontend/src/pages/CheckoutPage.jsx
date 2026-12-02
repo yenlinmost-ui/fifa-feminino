@@ -277,6 +277,14 @@ function StepPayment({ items, orderNumber, onBack, onConfirmed }) {
           </div>
         </div>
 
+        <div className="ck-pay-note" data-testid="ck-pay-note">
+          <span className="ck-pay-note-icon" aria-hidden="true">✉</span>
+          <div>
+            <b>Confirmação por e-mail.</b> Você receberá a confirmação do pedido e os ingressos digitais no seu e-mail
+            assim que o pagamento for processado pela rede bancária — normalmente em poucos segundos após o PIX ser compensado.
+          </div>
+        </div>
+
         <div className="ck-pay-actions">
           <DelayedButton
             className="ck-btn ck-btn-outline"
