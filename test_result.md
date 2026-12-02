@@ -681,3 +681,20 @@ agent_communication:
 
   - agent: "testing"
     message: "RE-TEST mobile 393x851 (chromium emulation): A PASS (scrollWidth 393, no unclipped element >innerWidth+5, store imgs display:none; only carousel children extend beyond but are clipped by carousel), B PASS (scrollWidth 393 in all 4 tabs, .ap-tabs overflow-x:auto), C PASS (mobile-logout-fab visible at top-right on /ingressos, flex, arena BH, brasil; click -> /login and fifa_user null), D PASS (delivered+plusbug search returns 1 row; test invoice delivered+plusbug@resend.dev created, session f6dd9da7...), E PASS (pf-cart-checkout visible, enabled, click -> /checkout; drawer opens via cart FAB .wwf-cart after add-to-cart). No code modified."
+
+## Admin login fix verification (testing agent)
+backend:
+  - task: "Admin auth: POST /api/admin/login, GET /api/admin/stats auth, POST /api/admin/logout (after .env recreation)"
+    implemented: true
+    working: true
+    file: "backend/server.py (admin_login L285, admin_logout L299, admin_stats L307), backend/.env"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "PASS 5/5 (run against http://localhost:8001/api because /app/frontend/.env does not exist, so REACT_APP_BACKEND_URL unavailable). 1) login donas/Seinao10@@ -> 200 {token,username:'donas',role:'Administrador'}; 2) wrong password -> 401; 3) stats with Bearer -> 200; 4) stats without token -> 401; 5) logout -> 200 {ok:true}, then stats with same token -> 401. Test creds from /app/memory/test_credentials.md. No code modified, no data created besides a transient admin token (deleted by logout)."
+agent_communication:
+  - agent: "testing"
+    message: "Admin auth flow verified OK. NOTE: /app/frontend/.env is MISSING (REACT_APP_BACKEND_URL absent) - likely same cause as backend/.env loss; recreate it so the frontend can reach the backend. Tests were run on localhost:8001, not the public URL."
