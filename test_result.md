@@ -235,3 +235,20 @@ frontend:
 agent_communication:
   - agent: "testing"
     message: "Arena card click fix verified; all regressions pass. No code modified."
+
+## Checkout 3-step flow (testing agent)
+frontend:
+  - task: "Checkout flow /checkout?step=1|2|3 (Resumo, Pagamento PIX modal, Confirmação) + header regressions"
+    implemented: true
+    working: true
+    file: "src/pages/CheckoutPage.jsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "PASS all steps 2-9. Empty cart state + nav to /ingressos; Rio Arena cat2 add -> toast -> cart drawer -> /checkout; step1 item (PASSAPORTE ARENA, Rio de Janeiro · Categoria 2, 7 games, R$ 386,00), total, Continuar comprando + back; step2 stepper/amount/order 2027-NNNNNNN/PIX preselected/card disabled; PIX modal amount, QR loaded (300px, api.qrserver.com), code, copy shows 'Código copiado' (CSS uppercase); confirm -> step=3, cart cleared; step3 stepper, heading, check, same order no., R$ 386,00, '1 · 7 ingressos', PIX, higor@test.com, Comprar outros pacotes -> /ingressos; header COMPRAR PACOTES -> /ingressos; SAIR -> /login with fifa_user cleared. No code modified."
+agent_communication:
+  - agent: "testing"
+    message: "Checkout flow fully verified, no issues. (frontend/.env and test_credentials.md absent; used localhost:3000 as requested.)"
