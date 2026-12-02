@@ -200,6 +200,43 @@ function Dashboard({ token }) {
   );
 }
 
+function StatusCell({ invoice, token, onChanged }) {
+  const [val, setVal] = useState(invoice.status || "aguardando");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setVal(invoice.status || "aguardando"); }, [invoice.status]);
+  const update = async (next) => {
+    if (next === val || busy) return;
+    setVal(next);
+    setBusy(true);
+    try {
+      await apiFetch(`/admin/invoices/${invoice.id}/status`, token, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: next }),
+      });
+      if (onChanged) onChanged();
+    } catch (_) {
+      setVal(invoice.status || "aguardando");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <select
+      className={`ap-status-select ap-s-${val}`}
+      value={val}
+      onChange={(e) => update(e.target.value)}
+      disabled={busy}
+      data-testid={`ap-status-select-${invoice.id}`}
+    >
+      <option value="aguardando">Aguardando</option>
+      <option value="gerado">Gerado</option>
+      <option value="copiado">Copiado</option>
+      <option value="pago">Pago</option>
+    </select>
+  );
+}
+
 function Invoices({ token }) {
   const [rows, setRows] = useState([]); const [status, setStatus] = useState("all"); const [q, setQ] = useState("");
   const [sending, setSending] = useState(false);
@@ -293,7 +330,7 @@ function Invoices({ token }) {
                     <td className="ap-td-pack" title={r.items_summary || ""}>{r.items_summary || "—"}</td>
                     <td className="ap-td-amount">{brl(r.amount)}</td>
                     <td>{r.device || "—"}</td>
-                    <td><span className={`ap-status ap-s-${r.status}`}>{r.status}</span></td>
+                    <td><StatusCell invoice={r} token={token} onChanged={load} /></td>
                     <td className="ap-td-date">{timeAgo(r.ts)}</td>
                   </tr>
                 );
@@ -412,13 +449,14 @@ function Settings({ token }) {
         <div className="ap-toggles">
           {[
             ["telegram_enabled", "Notificações ativas", "Liga ou desliga todos os envios ao Telegram."],
+            ["telegram_on_sale_created", "Notificar nova venda", "Avisa no momento em que o card de venda é criado (clique em Finalizar compra)."],
             ["telegram_on_pix_generated", "Notificar PIX gerado", "Avisa quando um novo PIX é gerado."],
             ["telegram_on_pix_copied", "Notificar PIX copiado", "Avisa quando o cliente copia o código."],
             ["telegram_on_new_access", "Notificar novo acesso", "Avisa a cada acesso ao site público."],
           ].map(([k, lbl, desc]) => (
             <label key={k} className="ap-toggle">
               <div><b>⌁ {lbl}</b><span>{desc}</span></div>
-              <input type="checkbox" checked={!!s[k]} onChange={e => set(k, e.target.checked)} data-testid={`ap-tg-${k}`} />
+              <input type="checkbox" checked={k === "telegram_on_sale_created" ? (s[k] !== false) : !!s[k]} onChange={e => set(k, e.target.checked)} data-testid={`ap-tg-${k}`} />
             </label>
           ))}
         </div>

@@ -111,6 +111,7 @@ class SettingsBody(BaseModel):
     telegram_bot_token: Optional[str] = ""
     telegram_chat_id: Optional[str] = ""
     telegram_enabled: Optional[bool] = False
+    telegram_on_sale_created: Optional[bool] = True
     telegram_on_pix_generated: Optional[bool] = True
     telegram_on_pix_copied: Optional[bool] = False
     telegram_on_new_access: Optional[bool] = False
@@ -132,19 +133,115 @@ async def check_admin(authorization: Optional[str] = Header(None)) -> bool:
     return True
 
 
-async def send_telegram(settings: Dict[str, Any], text: str):
+async def send_telegram(settings: Dict[str, Any], text: str) -> Optional[int]:
+    """Envia mensagem no Telegram. Retorna message_id (int) em sucesso, ou None."""
     if not settings.get("telegram_enabled"):
-        return
+        return None
     token = settings.get("telegram_bot_token", "")
     chat_id = settings.get("telegram_chat_id", "")
     if not token or not chat_id:
-        return
+        return None
     url = f"https://api.telegram.org/bot{token}/sendMessage"
     try:
         async with httpx.AsyncClient(timeout=6.0) as c:
-            await c.post(url, json={"chat_id": chat_id, "text": text, "parse_mode": "HTML"})
+            r = await c.post(url, json={"chat_id": chat_id, "text": text, "parse_mode": "HTML", "disable_web_page_preview": True})
+        data = r.json() if r.content else {}
+        if r.status_code >= 400 or not data.get("ok"):
+            logger.warning("Telegram send failed status=%s body=%s", r.status_code, (r.text or "")[:400])
+            return None
+        res = data.get("result") or {}
+        mid = res.get("message_id")
+        return int(mid) if mid is not None else None
     except Exception as e:
-        logger.warning("Telegram send failed: %s", e)
+        logger.warning("Telegram send exception: %s", e)
+        return None
+
+
+async def edit_telegram(settings: Dict[str, Any], message_id: int, text: str) -> bool:
+    """Edita uma mensagem existente. Retorna True em sucesso."""
+    token = settings.get("telegram_bot_token", "")
+    chat_id = settings.get("telegram_chat_id", "")
+    if not token or not chat_id or not message_id:
+        return False
+    url = f"https://api.telegram.org/bot{token}/editMessageText"
+    try:
+        async with httpx.AsyncClient(timeout=6.0) as c:
+            r = await c.post(url, json={
+                "chat_id": chat_id,
+                "message_id": int(message_id),
+                "text": text,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+            })
+        if r.status_code >= 400:
+            logger.warning("Telegram edit failed %s: %s", r.status_code, (r.text or "")[:400])
+            return False
+        return True
+    except Exception as e:
+        logger.warning("Telegram edit exception: %s", e)
+        return False
+
+
+_STATUS_LABEL = {
+    "aguardando": "🟡 Aguardando pagamento",
+    "gerado": "🟠 PIX gerado",
+    "copiado": "🟢 PIX copiado / pago",
+    "pago": "🟢 Pago",
+}
+
+
+def _tg_status_tag(status: str) -> str:
+    return _STATUS_LABEL.get(status or "", status or "aguardando")
+
+
+def compose_sale_message(invoice: Dict[str, Any]) -> str:
+    """Monta a mensagem padrão para o Telegram a partir de uma invoice.
+    Campos: Nome · E-mail · Valor · Dispositivo · Status.
+    """
+    name = (invoice.get("buyer_name") or invoice.get("firstname") or "Cliente").strip() or "Cliente"
+    email = invoice.get("email") or "—"
+    amount = invoice.get("amount") or 0
+    device = invoice.get("device") or "—"
+    status = _tg_status_tag(invoice.get("status"))
+    try:
+        amount_fmt = f"R$ {float(amount):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    except Exception:
+        amount_fmt = f"R$ {amount}"
+    ts = invoice.get("ts") or ""
+    try:
+        when = datetime.fromisoformat(ts.replace("Z", "+00:00")).strftime("%d/%m/%Y %H:%M")
+    except Exception:
+        when = ""
+    order = invoice.get("order_number") or ""
+    lines = [
+        "🎫 <b>Nova venda de ingresso</b>",
+        "",
+        f"👤 <b>Nome:</b> {name}",
+        f"✉️ <b>E-mail:</b> {email}",
+        f"💰 <b>Valor:</b> {amount_fmt}",
+        f"📱 <b>Dispositivo:</b> {device}",
+        f"📌 <b>Status:</b> {status}",
+    ]
+    if order:
+        lines.append(f"🆔 <b>Pedido:</b> {order}")
+    if when:
+        lines.append(f"🕒 {when}")
+    return "\n".join(lines)
+
+
+async def notify_invoice_status_change(invoice_id: str):
+    """Edita a mensagem do Telegram da invoice (se existir) refletindo o novo status.
+    Idempotente: se ainda não tem message_id, não faz nada."""
+    inv = await db.invoices.find_one({"id": invoice_id}, {"_id": 0})
+    if not inv:
+        return
+    mid = inv.get("telegram_message_id")
+    if not mid:
+        return
+    settings = await get_settings()
+    if not settings.get("telegram_enabled"):
+        return
+    await edit_telegram(settings, int(mid), compose_sale_message(inv))
 
 
 async def get_settings() -> Dict[str, Any]:
@@ -280,6 +377,22 @@ async def admin_invoices(status: Optional[str] = None, q: Optional[str] = None, 
     return {"items": rows, "count": len(rows)}
 
 
+# ---- Admin: atualizar status de uma venda (edita a mensagem do Telegram) ----
+@api_router.patch("/admin/invoices/{invoice_id}/status")
+async def admin_set_invoice_status(invoice_id: str, body: InvoiceStatusBody,
+                                    authorization: Optional[str] = Header(None)):
+    await check_admin(authorization)
+    valid = {"aguardando", "gerado", "copiado", "pago"}
+    status = (body.status or "").strip().lower()
+    if status not in valid:
+        raise HTTPException(status_code=400, detail="invalid status")
+    res = await db.invoices.update_one({"id": invoice_id}, {"$set": {"status": status}})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="invoice not found")
+    await notify_invoice_status_change(invoice_id)
+    return {"ok": True, "status": status}
+
+
 # ---- Admin activity ----
 @api_router.get("/admin/activity")
 async def admin_activity(limit: int = 50, authorization: Optional[str] = Header(None)):
@@ -356,12 +469,14 @@ async def public_event(body: EventBody, request: Request):
     # Side-effect on invoices
     if body.type == "pix_copied" and body.invoice_id:
         await db.invoices.update_one({"id": body.invoice_id}, {"$set": {"status": "copiado"}})
+        await notify_invoice_status_change(body.invoice_id)
         settings = await get_settings()
         if settings.get("telegram_on_pix_copied"):
             await send_telegram(settings, f"📋 <b>PIX COPIADO</b>\nValor: R$ {body.amount or 0:.2f}\nInvoice: {body.invoice_id[:8]}")
     elif body.type == "order_confirmed" and body.invoice_id:
         # "order_confirmed" is deprecated; keep as copied (user action)
         await db.invoices.update_one({"id": body.invoice_id}, {"$set": {"status": "copiado"}})
+        await notify_invoice_status_change(body.invoice_id)
 
     if body.type == "page_view":
         settings = await get_settings()
@@ -413,6 +528,7 @@ async def patch_invoice(invoice_id: str, body: InvoiceStatusBody):
         raise HTTPException(status_code=400, detail="invalid status")
     now = datetime.now(timezone.utc).isoformat()
     await db.invoices.update_one({"id": invoice_id}, {"$set": {"status": body.status}})
+    await notify_invoice_status_change(invoice_id)
     # When transitioning to "gerado", emit the pix_generated event (once)
     if body.status == "gerado":
         exists = await db.events.find_one({"invoice_id": invoice_id, "type": "pix_generated"})
@@ -685,6 +801,18 @@ async def public_start_checkout(body: StartCheckoutBody, request: Request):
         "session_id": session_id,
         "order_number": order_number,
     })
+
+    # Notifica Telegram (se ativado) e grava o message_id para edições futuras.
+    settings = await get_settings()
+    if settings.get("telegram_on_sale_created", True):
+        invoice_doc = await db.invoices.find_one({"id": session_id}, {"_id": 0})
+        if invoice_doc:
+            mid = await send_telegram(settings, compose_sale_message(invoice_doc))
+            if mid:
+                await db.invoices.update_one(
+                    {"id": session_id},
+                    {"$set": {"telegram_message_id": mid}}
+                )
 
     pay_link = f"{PUBLIC_APP_URL}/checkout?session={session_id}" if PUBLIC_APP_URL else f"/checkout?session={session_id}"
 

@@ -283,3 +283,29 @@
   .ap-td-pack { max-width: 180px; }
   .ap-td-email { max-width: 140px; }
 }
+
+/* Dropdown de status editável na tabela de vendas */
+.ap-status-select {
+  appearance: none;
+  -webkit-appearance: none;
+  font-size: 10px;
+  padding: 4px 22px 4px 10px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-weight: 800;
+  border: 1px solid transparent;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23ffffff'><path d='M5.25 7.5 10 12.25 14.75 7.5z'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 6px center;
+  background-size: 12px 12px;
+  color: #fff;
+}
+.ap-status-select:focus { outline: 2px solid rgba(249,115,22,0.5); outline-offset: 1px; }
+.ap-status-select.ap-s-aguardando { background-color: #d97706; }
+.ap-status-select.ap-s-gerado { background-color: #7c3aed; }
+.ap-status-select.ap-s-copiado { background-color: #059669; }
+.ap-status-select.ap-s-pago { background-color: #10b981; }
+.ap-status-select option { color: #0f1232; background: #fff; }
+.ap-status-select:disabled { opacity: 0.6; cursor: wait; }

@@ -403,6 +403,80 @@ agent_communication:
   - agent: "main"
     message: "ADMIN: alterações significativas na aba Vendas de Ingressos. (1) Lista virou tabela com colunas Nome, E-mail, Pacote, Valor, Dispositivo, Status, Data. (2) Botão 'Simular 20 vendas' foi SUBSTITUÍDO pelo novo botão 'Enviar lembretes' (data-testid='ap-send-reminders'). (3) BACKEND: endpoint POST /api/admin/send-reminders (auth admin) percorre db.invoices com email não-vazio e status != 'copiado', envia o 3º e-mail via Resend (from=lembrete@brazil2027tickets.online). (4) start-checkout agora também grava em db.invoices com email, para que lembretes possam ser enviados. Credenciais admin em /app/memory/test_credentials.md. VALIDAR: (a) POST /api/public/start-checkout retorna 200 e a invoice criada aparece em GET /api/admin/invoices com campo email; (b) POST /api/admin/send-reminders retorna {found,sent,deduped,failed} HTTP 200; segunda chamada em menos de 60 min retorna deduped>=1 e sent=0 para a mesma invoice; (c) endpoints pré-existentes (/admin/stats, /admin/invoices, /public/send-welcome-email, /public/start-checkout, /public/checkout-session/{id}, /admin/login, /api/) continuam funcionando."
 
+## Telegram: nova venda + edição de status (main agent)
+backend:
+  - task: "send_telegram retorna message_id + edit_telegram editMessageText + compose_sale_message + notify_invoice_status_change"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "send_telegram agora retorna int message_id (do result.message_id do Telegram) ou None. Nova função edit_telegram chama /editMessageText. compose_sale_message monta texto com Nome · E-mail · Valor · Dispositivo · Status (sem pacote, conforme pedido). notify_invoice_status_change edita a mesma mensagem usando telegram_message_id gravado na invoice. Testado via curl com token inválido: endpoint tolera (log warning, retorna None, fluxo continua)."
+  - task: "POST /api/public/start-checkout dispara Telegram e grava telegram_message_id na invoice"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Depois de criar a invoice, se settings.telegram_on_sale_created (default True) e telegram_enabled, chama send_telegram e grava message_id em invoices.telegram_message_id. Novo campo telegram_on_sale_created em SettingsBody (default True)."
+  - task: "PATCH /api/admin/invoices/{id}/status (novo) + edições automáticas via /public/event e /public/invoice/{id}"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Novo endpoint admin para mudar status manualmente (aguardando/gerado/copiado/pago). Chama notify_invoice_status_change que, se há telegram_message_id, EDITA a mensagem com novo status (sem enviar nova). Mesma lógica rodando em /public/invoice/{id} PATCH e /public/event (pix_copied, order_confirmed). Testado: 200 para status válido, 400 para inválido, 401 sem auth, 404 pra invoice inexistente."
+
+frontend:
+  - task: "Admin: toggle 'Notificar nova venda' nas Configurações do Telegram (data-testid='ap-tg-telegram_on_sale_created')"
+    implemented: true
+    working: "NA"
+    file: "frontend/src/pages/AdminPanelPage.jsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Adicionado como segundo toggle (após 'Notificações ativas'). Default = ligado (checked quando o campo não existe no backend ainda — s[k] !== false). Salva via POST /admin/settings."
+  - task: "Admin: dropdown de status editável na tabela de vendas (data-testid='ap-status-select-<id>')"
+    implemented: true
+    working: "NA"
+    file: "frontend/src/pages/AdminPanelPage.jsx, frontend/src/pages/admin.css"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Novo componente StatusCell com <select> das 4 opções (aguardando/gerado/copiado/pago). On change: PATCH /admin/invoices/{id}/status e recarrega a lista. CSS pinta o select na cor do status (laranja/roxo/verde)."
+
+test_plan:
+  current_focus:
+    - "POST /api/public/start-checkout: quando telegram_enabled=true e telegram_on_sale_created=true, grava invoice.telegram_message_id (quando o Telegram aceita) OR o fluxo continua sem erro se recusa"
+    - "PATCH /api/admin/invoices/{id}/status altera status e invoca notify_invoice_status_change sem travar o response"
+    - "PATCH /public/invoice/{id} e POST /public/event (pix_copied/order_confirmed) continuam funcionando e chamam notify_invoice_status_change"
+    - "Novo campo telegram_on_sale_created aceito em POST /admin/settings e retornado em GET /admin/settings"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "TELEGRAM: revisão do fluxo. O bug reportado 'não funciona' era porque o toggle MASTER 'Notificações ativas' estava DESLIGADO na captura de tela. Além disso, implementamos: (1) nova notificação disparada no momento em que o card de venda é criado (start-checkout), com Nome/E-mail/Valor/Dispositivo/Status — SEM o pacote; (2) o telegram_message_id é gravado na invoice; (3) quando o status muda (via PATCH /public/invoice/{id}, POST /public/event pix_copied/order_confirmed, ou novo PATCH /admin/invoices/{id}/status), a MESMA mensagem é EDITADA via editMessageText — não é enviada nova. Admin: novo toggle 'Notificar nova venda' e dropdown de status editável na tabela. CRÍTICO: validar que o fluxo não quebra quando o Telegram recusa (token inválido / network error): endpoints devem retornar sucesso normal, apenas sem gravar message_id."
+
 ## Backend e-mail Resend validation (testing agent)
 backend:
   - task: "POST /api/public/send-welcome-email (re-validate)"
@@ -483,3 +557,20 @@ agent_communication:
 ## Testing agent run (admin Vendas refactor, desktop 1440x900)
 - All 7 steps PASS: login+eye toggle, Vendas tab (no ap-seed-20 / ap-clear-demo, ap-send-reminders present), table layout (ap-sales-table, 7 columns, no ap-sales-grid, 4 rows, delivered@resend.dev), search/status filter, reminders toast "Lembretes enviados: 0 · reaproveitados: 2 (de 2 vendas)." and button re-enabled, Dashboard/Atividade/Configurações load, /ingressos and /pacotes/passaporte-arena/belo-horizonte load.
 - Minor: column headers render uppercase via CSS (text-transform), content matches. Public pages log 1 console error: CSP <meta> outside <head> ("policy ignored") - harmless, likely platform-injected. Eye button has no data-testid (uses .ap-pass-eye class).
+
+## Backend Telegram flow validation (testing agent)
+backend:
+  - task: "Telegram: settings field, start-checkout w/ tg off & invalid token, PATCH /admin/invoices/{id}/status, public PATCH/event, regressions"
+    implemented: true
+    working: true
+    file: "backend/server.py (send_telegram L136, notify_invoice_status_change L~233, admin_set_invoice_status L381, start-checkout tg block L805-815)"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "PASS 100% (/app/backend_test_telegram.py). GET settings has telegram_on_sale_created; POST settings 200 {ok:true} and false persisted. start-checkout tg disabled -> 200, invoice without telegram_message_id. tg enabled + token '123:invalid' -> 200, log 'Telegram send failed status=401', no message_id. Admin PATCH status: gerado/copiado/pago 200, invalido 400 'invalid status', unknown id 404, no bearer 401, final status 'pago' reflected. Public PATCH gerado 200 reflected; /public/event pix_copied & order_confirmed 200 (both set status 'copiado' by design). Regressions: login, stats, send-welcome-email, send-reminders ({ok,found,sent,deduped,failed}) all 200. Settings restored (enabled=false, token='', chat_id='', on_sale_created=true = original). NOT tested: real Telegram delivery/editMessageText success path (needs valid bot token). Test data left: invoices 412e813f-2d63-431b-8ba6-3bb76badff3c, 86b0f171-e792-497c-8cf2-55f97aa140a5 (emails tg-ok-*/tg-bad-*@resend.dev)."
+agent_communication:
+  - agent: "testing"
+    message: "Telegram backend flow all pass; no code modified. Success-path (valid token message_id save + editMessageText) unverified, needs real bot token."
