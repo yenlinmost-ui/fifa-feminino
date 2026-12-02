@@ -1,0 +1,562 @@
+/* === Passaporte Flex: seção dinâmica (Passo 1 + 2 + 3) === */
+
+.pf-dynamic {
+  max-width: 1200px;
+  margin: 24px auto;
+  padding: 0 16px;
+  font-family: "Inter", Arial, sans-serif;
+  color: #0f1232;
+}
+
+/* Container cada passo */
+.pf-step {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  margin-bottom: 20px;
+  overflow: hidden;
+}
+
+.pf-step-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 20px 24px 14px;
+  border-bottom: 1px solid #f0f0f5;
+}
+
+.pf-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  background: #1c7a3a;
+  color: #fff;
+  font-weight: 700;
+  border-radius: 6px;
+  font-size: 16px;
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.pf-step-title {
+  font-size: 18px;
+  font-weight: 800;
+  color: #0a1033;
+  margin: 2px 0 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.pf-step-title a {
+  color: #1c7a3a;
+  text-decoration: underline;
+}
+
+.pf-step-sub {
+  font-size: 13.5px;
+  color: #0a1033;
+  font-style: italic;
+  text-decoration: underline;
+  font-weight: 700;
+}
+
+.pf-step-body {
+  padding: 8px 24px 20px;
+}
+
+.pf-note {
+  font-size: 13px;
+  color: #0a1033;
+  background: #f1f0fb;
+  padding: 10px 14px;
+  border-radius: 6px;
+  margin-bottom: 14px;
+  font-style: italic;
+}
+
+.pf-pick-title {
+  font-size: 13px;
+  color: #1c7a3a;
+  text-transform: uppercase;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  margin: 10px 0 4px;
+}
+
+.pf-pick-sub {
+  font-size: 13px;
+  color: #0a1033;
+  font-style: italic;
+  margin-bottom: 10px;
+}
+
+/* === Dropdown === */
+.pf-select {
+  position: relative;
+  border: 2px solid #3f2bd6;
+  border-radius: 6px;
+  background: #fff;
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  font-weight: 700;
+  color: #0a1033;
+  user-select: none;
+}
+
+.pf-select[aria-disabled="true"] {
+  border-color: #d1d5db;
+  background: #fafafa;
+  color: #9ca3af;
+  cursor: not-allowed;
+  font-weight: 600;
+}
+
+.pf-select-chevron {
+  width: 36px;
+  height: 36px;
+  margin: -8px -10px -8px 10px;
+  border-left: 1px solid #3f2bd6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #3f2bd6;
+  font-size: 18px;
+}
+
+.pf-select[aria-disabled="true"] .pf-select-chevron {
+  border-left-color: #d1d5db;
+  color: #9ca3af;
+}
+
+.pf-select-sub {
+  display: block;
+  font-size: 12px;
+  color: #6b7280;
+  font-weight: 500;
+  margin-top: 2px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.pf-select-sub-title {
+  font-size: 12px;
+  color: #6b7280;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 4px;
+}
+
+.pf-options {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  margin-top: 6px;
+  background: #fff;
+  border: 2px solid #3f2bd6;
+  border-radius: 6px;
+  max-height: 340px;
+  overflow-y: auto;
+  z-index: 50;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+}
+
+.pf-option {
+  padding: 12px 18px;
+  font-size: 14px;
+  color: #0a1033;
+  cursor: pointer;
+  border-bottom: 1px solid #f0f0f5;
+  font-weight: 500;
+}
+
+.pf-option:last-child {
+  border-bottom: none;
+}
+
+.pf-option:hover {
+  background: #eef2ff;
+}
+
+/* === Game card (selecionado) === */
+.pf-game-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid #ebebf0;
+}
+
+.pf-game-card:last-child {
+  border-bottom: none;
+}
+
+.pf-game-badge {
+  flex: 0 0 90px;
+  background: #0a1033;
+  color: #fff;
+  border-radius: 10px;
+  padding: 12px 8px;
+  text-align: center;
+  line-height: 1.1;
+}
+
+.pf-game-badge-label {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  font-weight: 700;
+  opacity: 0.9;
+}
+
+.pf-game-badge-num {
+  font-size: 26px;
+  font-weight: 800;
+  margin-top: 2px;
+}
+
+.pf-game-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.pf-game-teams {
+  font-size: 15px;
+  color: #0a1033;
+  margin-bottom: 4px;
+}
+
+.pf-game-teams .vs {
+  color: #6b7280;
+  margin: 0 6px;
+  font-size: 13px;
+}
+
+.pf-game-date {
+  font-size: 20px;
+  font-weight: 800;
+  color: #0a1033;
+  text-transform: lowercase;
+}
+
+.pf-game-venue {
+  font-size: 13px;
+  color: #6b7280;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-top: 2px;
+}
+
+.pf-btn-change {
+  flex: 0 0 auto;
+  background: #fff;
+  border: 2px solid #0a1033;
+  color: #0a1033;
+  padding: 8px 20px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  cursor: pointer;
+  letter-spacing: 0.08em;
+}
+
+.pf-btn-change:hover {
+  background: #0a1033;
+  color: #fff;
+}
+
+.pf-step-count {
+  background: #eaf6ee;
+  color: #1c7a3a;
+  padding: 10px 24px;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.pf-total-bar {
+  background: #1c7a3a;
+  color: #fff;
+  padding: 16px 24px;
+}
+
+.pf-total-bar-label {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.9;
+}
+
+.pf-total-bar-value {
+  font-size: 22px;
+  font-weight: 800;
+  margin-top: 4px;
+}
+
+/* === Categoria === */
+.pf-cats {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.pf-cats-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 14px;
+  font-size: 12px;
+  color: #6b7280;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.pf-cat {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 16px 16px 20px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  cursor: pointer;
+  position: relative;
+  background: #fff;
+  transition: box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.pf-cat::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 4px;
+  background: var(--bar);
+  border-radius: 2px;
+}
+
+.pf-cat:hover {
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.06);
+}
+
+.pf-cat.pf-cat-selected {
+  border-color: var(--bar);
+  box-shadow: 0 0 0 2px var(--bar) inset, 0 6px 18px rgba(0, 0, 0, 0.08);
+}
+
+.pf-cat.pf-cat-disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.pf-radio {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid #c5c7d6;
+  flex: 0 0 20px;
+  margin-top: 2px;
+  position: relative;
+  background: #fff;
+}
+
+.pf-cat-selected .pf-radio {
+  border-color: var(--bar);
+}
+
+.pf-cat-selected .pf-radio::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  background: var(--bar);
+  border-radius: 50%;
+}
+
+.pf-cat-body {
+  flex: 1;
+}
+
+.pf-cat-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0a1033;
+}
+
+.pf-cat-desc {
+  font-size: 12.5px;
+  color: #6b7280;
+  margin-top: 4px;
+  line-height: 1.45;
+}
+
+.pf-cat-desc em {
+  color: #0a1033;
+  font-style: italic;
+  font-weight: 600;
+}
+
+.pf-cat-price {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0a1033;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  text-align: right;
+  padding-left: 10px;
+}
+
+/* === Quantity === */
+.pf-tariff-row {
+  display: grid;
+  grid-template-columns: 1fr 110px 160px 160px;
+  gap: 12px;
+  align-items: center;
+  padding: 14px 0;
+  border-bottom: 1px solid #ebebf0;
+  font-size: 14px;
+}
+
+.pf-tariff-row.pf-tariff-head {
+  font-size: 12px;
+  color: #6b7280;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border-bottom: 2px solid #ebebf0;
+}
+
+.pf-tariff-name {
+  font-weight: 700;
+  color: #0a1033;
+}
+
+.pf-tariff-sub {
+  display: block;
+  font-size: 12px;
+  color: #6b7280;
+  font-weight: 500;
+  margin-top: 2px;
+}
+
+.pf-qty {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #d1d5db;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.pf-qty button {
+  border: none;
+  background: #fff;
+  width: 32px;
+  height: 32px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #0a1033;
+  cursor: pointer;
+}
+
+.pf-qty button:disabled {
+  color: #c5c7d6;
+  cursor: not-allowed;
+}
+
+.pf-qty span {
+  display: inline-block;
+  min-width: 28px;
+  text-align: center;
+  font-weight: 700;
+  color: #0a1033;
+}
+
+.pf-price-unit,
+.pf-price-sub {
+  text-align: right;
+  font-weight: 700;
+  color: #0a1033;
+}
+
+.pf-summary {
+  margin-top: 20px;
+  padding: 16px 20px;
+  background: #0a1033;
+  color: #fff;
+  border-radius: 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pf-summary-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.85;
+}
+
+.pf-summary-value {
+  font-size: 28px;
+  font-weight: 800;
+  margin-top: 4px;
+}
+
+.pf-summary-detail {
+  font-size: 13px;
+  opacity: 0.9;
+  margin-top: 2px;
+}
+
+.pf-summary-cta {
+  background: #39d57e;
+  color: #0a1033;
+  border: none;
+  padding: 14px 28px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.pf-summary-cta:disabled {
+  background: #4b5563;
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
+/* Hide the original static Step 2 / Step 3 sections (we render our own React versions) */
+#wwc_step_category,
+#main_content_package_selection {
+  display: none !important;
+}
+
+@media (max-width: 720px) {
+  .pf-tariff-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .pf-cats-head {
+    display: none;
+  }
+  .pf-cat {
+    padding-right: 12px;
+  }
+  .pf-cat-price {
+    text-align: left;
+    padding-left: 34px;
+    margin-top: 6px;
+  }
+}
