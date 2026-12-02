@@ -399,3 +399,142 @@ async def send_order_email(*, to: str, firstname: str, order_number: str, items:
         from_email=RESEND_FROM_ORDER,
         from_name=RESEND_FROM_ORDER_NAME,
     )
+
+
+# =====================================================================
+# Template #3 — Lembrete (compra pendente de pagamento)
+# =====================================================================
+RESEND_FROM_REMINDER = os.environ.get("RESEND_FROM_REMINDER", RESEND_FROM_ORDER or RESEND_FROM_EMAIL)
+RESEND_FROM_REMINDER_NAME = os.environ.get("RESEND_FROM_REMINDER_NAME", "Copa do Mundo Feminina FIFA 2027 · Lembretes")
+
+
+def _reminder_html(firstname: str, order_number: str, items: list, total: float, pay_link: str) -> str:
+    name = escape((firstname or "").strip() or "torcedor(a)")
+    order_num = escape(order_number or "")
+    items_html = _order_items_html(items or [])
+    total_fmt = _format_brl(total)
+    safe_link = pay_link if pay_link.startswith("https://") else "https://brazil2027tickets.online/checkout"
+
+    return f"""<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Lembrete · pagamento pendente · pedido {order_num}</title>
+</head>
+<body style="margin:0;padding:0;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:#0b0b23;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f5f7;padding:28px 0;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" style="width:640px;max-width:94%;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,0.08);">
+
+          <!-- Cabeçalho -->
+          <tr>
+            <td style="background:linear-gradient(135deg,#ff6b00 0%,#a21caf 55%,#ff4b8d 100%);padding:40px 32px;text-align:center;color:#ffffff;">
+              <div style="font-size:12px;letter-spacing:0.22em;font-weight:700;opacity:0.9;">FIFA WOMEN'S WORLD CUP · BRAZIL 2027™</div>
+              <h1 style="margin:14px 0 6px;font-size:28px;line-height:1.2;font-weight:900;letter-spacing:-0.01em;">Seu pagamento está pendente ⏳</h1>
+              <div style="font-size:14px;opacity:0.95;">Garanta seus ingressos antes que esgote.</div>
+            </td>
+          </tr>
+
+          <!-- Corpo -->
+          <tr>
+            <td style="padding:32px 32px 8px;">
+              <p style="font-size:17px;margin:0 0 8px;">Olá, <strong>{name}</strong>!</p>
+              <p style="font-size:14px;line-height:1.55;margin:0 0 18px;color:#334155;">
+                Notamos que você iniciou uma compra na Copa do Mundo Feminina da FIFA Brasil 2027™, mas o pagamento ainda não foi confirmado. Os pacotes do torneio esgotam rápido — para não perder seus ingressos, finalize o pagamento via PIX em alguns segundos.
+              </p>
+
+              <!-- Número do pedido -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#fff7ed;border-left:4px solid #ff6b00;border-radius:10px;margin:0 0 20px;">
+                <tr>
+                  <td style="padding:14px 18px;">
+                    <div style="font-size:11px;letter-spacing:0.14em;text-transform:uppercase;color:#c2410c;font-weight:800;">Pedido aguardando pagamento</div>
+                    <div style="font-size:20px;font-weight:900;margin-top:2px;color:#0b0b23;">{order_num}</div>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Itens -->
+              <div style="font-size:12px;letter-spacing:0.14em;text-transform:uppercase;color:#64748b;font-weight:800;margin:4px 0 10px;">Resumo do pedido</div>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                {items_html}
+              </table>
+
+              <!-- Total -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 20px;">
+                <tr>
+                  <td style="padding:14px 0;border-top:1px dashed #cbd5e1;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td style="font-size:14px;color:#334155;font-weight:700;">Total pendente</td>
+                        <td align="right" style="font-size:22px;font-weight:900;color:#0b0b23;">{total_fmt}</td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- CTA Pagar -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 10px;">
+                <tr>
+                  <td align="center">
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td style="background:linear-gradient(135deg,#ff6b00,#ff4b8d);border-radius:999px;">
+                          <a href="{safe_link}"
+                             style="display:inline-block;padding:16px 42px;color:#ffffff;text-decoration:none;font-weight:900;letter-spacing:0.06em;font-size:15px;">
+                            PAGAR AGORA
+                          </a>
+                        </td>
+                      </tr>
+                    </table>
+                    <div style="font-size:12px;color:#64748b;margin-top:10px;">
+                      Pagamento 100% via PIX · confirmação instantânea
+                    </div>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="font-size:13px;color:#64748b;margin:18px 0 0;line-height:1.55;">
+                Se o botão acima não abrir, copie este endereço no navegador:<br/>
+                <span style="color:#334155;word-break:break-all;">{escape(safe_link)}</span>
+              </p>
+            </td>
+          </tr>
+
+          <!-- Rodapé -->
+          <tr>
+            <td style="padding:24px 32px 32px;border-top:1px solid #eef0f3;color:#64748b;font-size:12px;line-height:1.6;">
+              <p style="margin:0 0 4px;font-weight:700;color:#0b0b23;">Copa do Mundo Feminina FIFA 2027™</p>
+              <p style="margin:0;">
+                Você recebeu este lembrete porque há uma compra aguardando pagamento em
+                <span style="color:#334155;">brazil2027tickets.online</span>.
+                Nunca pediremos sua senha, código de verificação ou dados de cartão por e-mail.
+              </p>
+            </td>
+          </tr>
+
+        </table>
+        <div style="color:#94a3b8;font-size:11px;margin-top:14px;">© 2027 · Todos os direitos reservados</div>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>"""
+
+
+async def send_reminder_email(*, to: str, firstname: str, order_number: str, items: list, total: float, pay_link: str) -> Optional[str]:
+    """Envia e-mail de lembrete (3º), disparado pelo painel admin."""
+    if not is_valid_email(to):
+        return None
+    name = (firstname or "").strip() or "torcedor(a)"
+    subject = f"⏳ Lembrete — pedido {order_number} pendente de pagamento"
+    html = _reminder_html(name, order_number, items or [], total, pay_link)
+    return await _send_via_resend(
+        to=to,
+        subject=subject,
+        html=html,
+        from_email=RESEND_FROM_REMINDER,
+        from_name=RESEND_FROM_REMINDER_NAME,
+    )

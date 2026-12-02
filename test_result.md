@@ -340,6 +340,69 @@ agent_communication:
   - agent: "main"
     message: "Adicionados endpoints de start-checkout e checkout-session + envio do 2º e-mail via Resend (from=ingresso@brazil2027tickets.online). Frontend: todos os goToCheckout nos 3 pacotes agora disparam startCheckoutSession antes de navegar. CheckoutPage hidrata carrinho a partir do session_id quando vem pelo e-mail. Por favor validar: (a) backend POST /api/public/start-checkout retorna 200 com session_id e envia e-mail (usar delivered@resend.dev); (b) GET /api/public/checkout-session/{id} retorna items/total/email; (c) no frontend em /pacotes/passaporte-flex (ou arena), montar um item, clicar no botão 'FINALIZAR COMPRA' direto da página e no botão do drawer (data-testid='pf-cart-checkout') — deve navegar para /checkout; (d) abrir manualmente /checkout?session={id_da_sessao_criada_no_passo_a} em um estado sem carrinho (limpar localStorage fifa_cart_v1 antes) e verificar que os itens aparecem. test_credentials.md atualizado."
 
+## Painel Admin — tabela de vendas + envio de lembretes (main agent)
+backend:
+  - task: "POST /api/admin/send-reminders (3º e-mail, lembrete em massa)"
+    implemented: true
+    working: true
+    file: "backend/server.py, backend/email_service.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Itera db.invoices com email != '' e status != copiado. Para cada uma: busca checkout_sessions correspondente para pegar items; monta pay_link = PUBLIC_APP_URL/checkout?session=<id>; dispara send_reminder_email (from=lembrete@brazil2027tickets.online). Dedupe por invoice_id + kind=reminder em 60 min. Retorna {found,sent,deduped,failed}. Testado: 1 venda nova gerou sent=1, repetição gerou deduped=1."
+  - task: "POST /api/public/start-checkout agora também cria registro em invoices (com email)"
+    implemented: true
+    working: true
+    file: "backend/server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: true
+        agent: "main"
+        comment: "Além de criar checkout_sessions, grava invoice {id=session_id, buyer_name=firstname+lastname, email, amount=total, city (da 1a arena), device (UA), items_summary, status='aguardando', session_id, order_number}. Também já aparece no GET /admin/invoices com o campo email. Testado e visível no admin."
+
+frontend:
+  - task: "Painel admin: lista de vendas vira TABELA com colunas (Nome, E-mail, Pacote, Valor, Dispositivo, Status, Data)"
+    implemented: true
+    working: "NA"
+    file: "frontend/src/pages/AdminPanelPage.jsx, frontend/src/pages/admin.css"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Removidos os cards (.ap-sale-card/.ap-sales-grid). Agora renderiza <table class='ap-table'> com data-testid='ap-sales-table'. Mostra E-mail novo em coluna dedicada. Preservados filtros (busca e dropdown status). Busca agora também encontra pelo e-mail."
+  - task: "Painel admin: botão 'Simular 20 vendas' substituído por 'Enviar lembretes' (data-testid='ap-send-reminders')"
+    implemented: true
+    working: "NA"
+    file: "frontend/src/pages/AdminPanelPage.jsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: "NA"
+        agent: "main"
+        comment: "Removidos botões seed/clear-demo. Novo botão primário '✉ Enviar lembretes' pede confirm() e chama POST /admin/send-reminders. Flash message (data-testid='ap-reminder-toast') aparece com o resumo (enviados/reaproveitados/falhas de N vendas)."
+
+test_plan:
+  current_focus:
+    - "POST /api/admin/send-reminders envia lembretes e deduplica após 60 min"
+    - "POST /api/public/start-checkout cria também a invoice com e-mail"
+    - "Painel admin aba Vendas de Ingressos agora é tabela (data-testid='ap-sales-table') com colunas corretas"
+    - "Botão Enviar lembretes (data-testid='ap-send-reminders') dispara o endpoint e exibe toast"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+  - agent: "main"
+    message: "ADMIN: alterações significativas na aba Vendas de Ingressos. (1) Lista virou tabela com colunas Nome, E-mail, Pacote, Valor, Dispositivo, Status, Data. (2) Botão 'Simular 20 vendas' foi SUBSTITUÍDO pelo novo botão 'Enviar lembretes' (data-testid='ap-send-reminders'). (3) BACKEND: endpoint POST /api/admin/send-reminders (auth admin) percorre db.invoices com email não-vazio e status != 'copiado', envia o 3º e-mail via Resend (from=lembrete@brazil2027tickets.online). (4) start-checkout agora também grava em db.invoices com email, para que lembretes possam ser enviados. Credenciais admin em /app/memory/test_credentials.md. VALIDAR: (a) POST /api/public/start-checkout retorna 200 e a invoice criada aparece em GET /api/admin/invoices com campo email; (b) POST /api/admin/send-reminders retorna {found,sent,deduped,failed} HTTP 200; segunda chamada em menos de 60 min retorna deduped>=1 e sent=0 para a mesma invoice; (c) endpoints pré-existentes (/admin/stats, /admin/invoices, /public/send-welcome-email, /public/start-checkout, /public/checkout-session/{id}, /admin/login, /api/) continuam funcionando."
+
 ## Backend e-mail Resend validation (testing agent)
 backend:
   - task: "POST /api/public/send-welcome-email (re-validate)"
@@ -388,3 +451,31 @@ agent_communication:
 # --- Testing agent (mobile 390x844 re-test: cart drawer "Finalizar compra") ---
 # Arena, Flex, Brasil: pf-cart-checkout visible, bbox x=22,y=785.06,w=331,h=42.94 (bottom 828<=844), text "FINALIZAR COMPRA" (uppercase via CSS), pf-cart-clear visible (y=732), footer shows TOTAL + R$ value, click -> /checkout. elementFromPoint at button center = the button.
 # /checkout regression: .wwc-separator/.wwc-cta-bar etc. not present/hidden, no "Comprar Pacotes" text, stepper + summary render. All PASS. Working: true, needs_retesting: false. Not modified any code.
+
+## Backend admin invoices + reminders validation (testing agent)
+backend:
+  - task: "POST /api/admin/send-reminders envia lembretes e deduplica após 60 min"
+    implemented: true
+    working: true
+    file: "backend/server.py (admin_send_reminders L733-795)"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "PASS. 1st call 200 {ok:true,found:2,sent:1,deduped:1,failed:0}; 2nd call 200 {found:2,sent:0,deduped:2,failed:0}; no bearer -> 401. Minor: 1st call deduped=1 (not 0) because an older invoice for delivered@resend.dev (from main agent's earlier test <60min) was already reminded; new invoice got sent=1. Behaviour is correct, spec expectation deduped=0 only holds on clean DB."
+  - task: "POST /api/public/start-checkout cria também a invoice com e-mail"
+    implemented: true
+    working: true
+    file: "backend/server.py (L589-721)"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "PASS. 200 session_id=2ab561cb-...; GET /admin/invoices has item id==session_id with email=delivered@resend.dev, amount=386.0, status=aguardando, items_summary='· Passaporte Arena — Belo Horizonte — Categoria 2 (1 inteira)', city=Belo Horizonte, buyer_name='Fulano Teste', session_id ok, order_number 2027-2476581. q=delivered@resend.dev returns 2 invoices (email search OK); no token -> 401. Regression: send-welcome-email 200, admin login 200, pix-settings 200, checkout-session/{id} 200 with items. Minor: /admin/stats keys are generated_total/copied_total/recent_invoices (not gen_total/cop_total as in request text). email_sent:false/email_deduped:true on start-checkout (2-min per-email rate limit from earlier run) - expected."
+agent_communication:
+  - agent: "testing"
+    message: "Admin invoices/reminders backend all pass via /app/backend_test_admin.py. No code modified. Test data left: invoice+checkout_session id 2ab561cb-fb2f-4c9f-9de0-35703ba6f1c8 and email_sends rows (delivered@resend.dev)."

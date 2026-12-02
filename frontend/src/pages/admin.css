@@ -216,3 +216,70 @@
 
 /* Status pill shared tweaks */
 .ap-sale-head .ap-status { margin-left: auto; font-size: 10px; padding: 3px 9px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 700; }
+
+/* ===== Vendas de Ingressos — tabela ===== */
+.ap-table-wrap {
+  margin-top: 14px;
+  background: rgba(17,24,39,0.6);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 14px;
+  overflow: hidden;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.light .ap-table-wrap { background: #fff; border-color: #e5e7eb; box-shadow: 0 1px 6px rgba(15,18,50,0.06); }
+.ap-table { width: 100%; border-collapse: collapse; font-size: 13.5px; color: #e5e7eb; }
+.light .ap-table { color: #0f1232; }
+.ap-table thead th {
+  text-align: left;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #9ca3af;
+  padding: 14px 16px;
+  background: rgba(255,255,255,0.03);
+  border-bottom: 1px solid rgba(255,255,255,0.08);
+  white-space: nowrap;
+  font-weight: 700;
+}
+.light .ap-table thead th { color: #6b7280; background: #f9fafb; border-color: #e5e7eb; }
+.ap-table tbody td {
+  padding: 14px 16px;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+  vertical-align: middle;
+}
+.light .ap-table tbody td { border-color: #f1f5f9; }
+.ap-table tbody tr:last-child td { border-bottom: none; }
+.ap-table tbody tr:hover { background: rgba(249,115,22,0.05); }
+.light .ap-table tbody tr:hover { background: #fff7ed; }
+.ap-th-right { text-align: right; }
+.ap-td-amount { text-align: right; font-weight: 800; color: #10b981; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ap-td-name { font-weight: 700; white-space: nowrap; }
+.ap-td-email { color: #a1a1aa; font-size: 13px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.light .ap-td-email { color: #6b7280; }
+.ap-td-pack { color: #e5e7eb; font-size: 13px; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.light .ap-td-pack { color: #334155; }
+.ap-td-date { color: #9ca3af; white-space: nowrap; }
+.ap-table .ap-status { font-size: 10px; padding: 3px 10px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 700; display: inline-block; }
+
+/* Flash para o resultado do envio de lembretes */
+.ap-flash {
+  margin: 14px 0 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+.ap-flash-ok { background: rgba(16,185,129,0.12); color: #34d399; border-color: rgba(16,185,129,0.3); }
+.ap-flash-err { background: rgba(239,68,68,0.12); color: #f87171; border-color: rgba(239,68,68,0.3); }
+.light .ap-flash-ok { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+.light .ap-flash-err { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+
+@media (max-width: 720px) {
+  .ap-table { font-size: 12.5px; }
+  .ap-table thead th,
+  .ap-table tbody td { padding: 10px 12px; }
+  .ap-td-pack { max-width: 180px; }
+  .ap-td-email { max-width: 140px; }
+}

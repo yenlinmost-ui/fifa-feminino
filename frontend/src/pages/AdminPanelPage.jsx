@@ -202,26 +202,30 @@ function Dashboard({ token }) {
 
 function Invoices({ token }) {
   const [rows, setRows] = useState([]); const [status, setStatus] = useState("all"); const [q, setQ] = useState("");
-  const [seeding, setSeeding] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [toast, setToast] = useState(null);
   const load = useCallback(async () => {
     const params = new URLSearchParams(); if (status !== "all") params.set("status", status); if (q) params.set("q", q);
     const r = await apiFetch(`/admin/invoices?${params}`, token); setRows(r.items || []);
   }, [token, status, q]);
   useEffect(() => { load(); const i = setInterval(load, 4000); return () => clearInterval(i); }, [load]);
 
-  const seed = async (count) => {
-    setSeeding(true);
+  const sendReminders = async () => {
+    if (sending) return;
+    if (!window.confirm("Enviar e-mail de lembrete para todas as vendas pendentes?")) return;
+    setSending(true);
     try {
-      await apiFetch(`/admin/seed-sales?count=${count}`, token, { method: "POST" });
-      await load();
-    } finally { setSeeding(false); }
-  };
-  const clearDemo = async () => {
-    setSeeding(true);
-    try {
-      await apiFetch(`/admin/clear-demo-sales`, token, { method: "POST" });
-      await load();
-    } finally { setSeeding(false); }
+      const r = await apiFetch(`/admin/send-reminders`, token, { method: "POST" });
+      setToast({
+        kind: "ok",
+        text: `Lembretes enviados: ${r.sent || 0} · reaproveitados: ${r.deduped || 0}${r.failed ? ` · falhas: ${r.failed}` : ""} (de ${r.found || 0} vendas).`,
+      });
+    } catch (e) {
+      setToast({ kind: "err", text: `Falha ao enviar lembretes: ${e.message}` });
+    } finally {
+      setSending(false);
+      setTimeout(() => setToast(null), 6000);
+    }
   };
 
   const totalValue = rows.reduce((s, r) => s + (r.amount || 0), 0);
@@ -234,14 +238,21 @@ function Invoices({ token }) {
           <p>{rows.length} venda{rows.length === 1 ? "" : "s"} · {brl(totalValue)} no total.</p>
         </div>
         <div className="ap-head-actions">
-          <button type="button" className="ap-btn ap-btn-ghost" onClick={clearDemo} disabled={seeding} data-testid="ap-clear-demo">
-            Limpar demo
-          </button>
-          <button type="button" className="ap-btn ap-btn-primary" onClick={() => seed(20)} disabled={seeding} data-testid="ap-seed-20">
-            {seeding ? "Simulando..." : "+ Simular 20 vendas"}
+          <button
+            type="button"
+            className="ap-btn ap-btn-primary"
+            onClick={sendReminders}
+            disabled={sending || rows.length === 0}
+            data-testid="ap-send-reminders"
+            title="Dispara um e-mail de lembrete para cada venda pendente"
+          >
+            {sending ? "Enviando..." : "✉ Enviar lembretes"}
           </button>
         </div>
       </div>
+      {toast && (
+        <div className={`ap-flash ap-flash-${toast.kind}`} data-testid="ap-reminder-toast">{toast.text}</div>
+      )}
       <div className="ap-filters">
         <div className="ap-search">
           <span>⌕</span>
@@ -256,34 +267,39 @@ function Invoices({ token }) {
       </div>
       {rows.length === 0 ? (
         <div className="ap-empty-row">
-          Nenhuma venda ainda. Elas aparecerão aqui quando alguém gerar um PIX no site. Use <b>Simular 20 vendas</b> para visualizar.
+          Nenhuma venda ainda. Elas aparecerão aqui quando alguém clicar em <b>Finalizar compra</b> no site.
         </div>
       ) : (
-        <div className="ap-sales-grid" data-testid="ap-sales-grid">
-          {rows.map(r => {
-            const who = r.buyer_name || r.document || "Visitante";
-            const initials = who.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]?.toUpperCase()).join("") || "V";
-            return (
-              <div className="ap-sale-card" key={r.id}>
-                <div className="ap-sale-head">
-                  <div className="ap-sale-avatar" aria-hidden="true">{initials}</div>
-                  <div className="ap-sale-who">
-                    <div className="ap-sale-name">{who}</div>
-                    <div className="ap-sale-sub">{r.city || "—"} · {r.device || "—"}</div>
-                  </div>
-                  <span className={`ap-status ap-s-${r.status}`}>{r.status}</span>
-                </div>
-                <div className="ap-sale-ticket">
-                  <span className="ap-sale-tag">🎟</span>
-                  <span className="ap-sale-ticket-text">{r.items_summary || "Ingresso"}</span>
-                </div>
-                <div className="ap-sale-foot">
-                  <div className="ap-sale-amount">{brl(r.amount)}</div>
-                  <div className="ap-sale-date">{timeAgo(r.ts)}</div>
-                </div>
-              </div>
-            );
-          })}
+        <div className="ap-table-wrap" data-testid="ap-sales-table">
+          <table className="ap-table">
+            <thead>
+              <tr>
+                <th>Nome</th>
+                <th>E-mail</th>
+                <th>Pacote</th>
+                <th className="ap-th-right">Valor</th>
+                <th>Dispositivo</th>
+                <th>Status</th>
+                <th>Data</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(r => {
+                const who = r.buyer_name || r.document || "Visitante";
+                return (
+                  <tr key={r.id}>
+                    <td className="ap-td-name">{who}</td>
+                    <td className="ap-td-email">{r.email || "—"}</td>
+                    <td className="ap-td-pack" title={r.items_summary || ""}>{r.items_summary || "—"}</td>
+                    <td className="ap-td-amount">{brl(r.amount)}</td>
+                    <td>{r.device || "—"}</td>
+                    <td><span className={`ap-status ap-s-${r.status}`}>{r.status}</span></td>
+                    <td className="ap-td-date">{timeAgo(r.ts)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
     </div>

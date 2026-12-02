@@ -274,6 +274,7 @@ async def admin_invoices(status: Optional[str] = None, q: Optional[str] = None, 
             {"buyer_name": {"$regex": q, "$options": "i"}},
             {"document": {"$regex": q, "$options": "i"}},
             {"items_summary": {"$regex": q, "$options": "i"}},
+            {"email": {"$regex": q, "$options": "i"}},
         ]
     rows = await db.invoices.find(query, {"_id": 0}).sort("ts", -1).limit(limit).to_list(limit)
     return {"items": rows, "count": len(rows)}
@@ -504,7 +505,7 @@ async def admin_clear_demo(authorization: Optional[str] = Header(None)):
 # =====================================================================
 # E-mails transacionais (Resend)
 # =====================================================================
-from email_service import send_welcome_email, send_order_email, is_valid_email, PUBLIC_APP_URL
+from email_service import send_welcome_email, send_order_email, send_reminder_email, is_valid_email, PUBLIC_APP_URL
 
 
 class WelcomeEmailBody(BaseModel):
@@ -622,6 +623,38 @@ async def public_start_checkout(body: StartCheckoutBody, request: Request):
     session_id = str(uuid.uuid4())
     order_number = "2027-" + str(secrets.randbelow(9_000_000) + 1_000_000)
 
+    # Pequeno resumo legível dos itens pra aparecer no painel admin.
+    def _summarize(items_arr):
+        parts = []
+        for it in items_arr[:8]:
+            it = it or {}
+            kind = (it.get("type") or "").lower()
+            if kind == "flex":
+                base = "Passaporte Flex"
+            elif kind == "brazil":
+                base = "Passaporte Seleção Brasileira"
+            elif kind == "arena":
+                base = f"Passaporte Arena — {it.get('city') or '—'}"
+            else:
+                base = "Pacote"
+            cat = ((it.get("category") or {}).get("name") or "").strip()
+            qf = int(it.get("qtyFull") or 0)
+            qh = int(it.get("qtyHalf") or 0)
+            qty_str = []
+            if qf > 0: qty_str.append(f"{qf} inteira{'s' if qf != 1 else ''}")
+            if qh > 0: qty_str.append(f"{qh} meia{'s' if qh != 1 else ''}")
+            parts.append(f"· {base}" + (f" — {cat}" if cat else "") + (f" ({', '.join(qty_str)})" if qty_str else ""))
+        return "; ".join(parts) if parts else "Ingressos"
+
+    items_summary = _summarize(items)
+    device = _device_from_ua(request.headers.get("user-agent", "")) if hasattr(request, "headers") else "Desktop"
+    # Cidade: pegar da 1ª Arena, se houver; senão pegar do passo 1 (country=BRA → São Paulo)
+    first_city = ""
+    for it in items:
+        if (it or {}).get("city"):
+            first_city = it["city"]; break
+    buyer_name = (firstname + " " + (body.lastname or "").strip()).strip() or "Cliente"
+
     await db.checkout_sessions.insert_one({
         "id": session_id,
         "order_number": order_number,
@@ -633,6 +666,24 @@ async def public_start_checkout(body: StartCheckoutBody, request: Request):
         "status": "pending_payment",
         "ts": now.isoformat(),
         "ip": ip,
+    })
+
+    # Cria/espelha em `invoices` para aparecer na listagem admin "Vendas de Ingressos".
+    await db.invoices.insert_one({
+        "id": session_id,
+        "ts": now.isoformat(),
+        "document": "",
+        "buyer_name": buyer_name,
+        "email": email,
+        "firstname": firstname,
+        "amount": total,
+        "city": first_city,
+        "device": device,
+        "items_summary": items_summary,
+        "pix_code": "",
+        "status": "aguardando",
+        "session_id": session_id,
+        "order_number": order_number,
     })
 
     pay_link = f"{PUBLIC_APP_URL}/checkout?session={session_id}" if PUBLIC_APP_URL else f"/checkout?session={session_id}"
@@ -676,6 +727,72 @@ async def public_get_checkout_session(session_id: str):
     if not doc:
         raise HTTPException(status_code=404, detail="Sessão não encontrada")
     return doc
+
+
+# ---------- Admin: envio em lote de lembretes ----------
+@api_router.post("/admin/send-reminders")
+async def admin_send_reminders(authorization: Optional[str] = Header(None)):
+    await check_admin(authorization)
+    now = datetime.now(timezone.utc)
+    # Pega invoices não-pagas, com e-mail. Limite de 500 por chamada.
+    invoices = await db.invoices.find(
+        {"email": {"$exists": True, "$ne": ""}, "status": {"$ne": "copiado"}, "demo": {"$ne": True}},
+        {"_id": 0}
+    ).sort("ts", -1).limit(500).to_list(500)
+
+    sent, deduped, failed = 0, 0, 0
+    for inv in invoices:
+        email = (inv.get("email") or "").strip().lower()
+        if not is_valid_email(email):
+            continue
+        session_id = inv.get("session_id") or inv.get("id")
+        # Dedupe: não reenviar lembrete pra mesma invoice em menos de 60 min.
+        recent = await db.email_sends.find_one({
+            "email": email,
+            "kind": "reminder",
+            "invoice_id": inv.get("id"),
+            "ts": {"$gte": (now - timedelta(minutes=60)).isoformat()},
+        })
+        if recent:
+            deduped += 1
+            continue
+        # Busca items da checkout_session (se existir) para template rico
+        session_doc = None
+        if session_id:
+            session_doc = await db.checkout_sessions.find_one({"id": session_id}, {"_id": 0, "ip": 0})
+        items = (session_doc or {}).get("items") or []
+        order_number = (session_doc or {}).get("order_number") or inv.get("order_number") or inv.get("id", "")[:8]
+        pay_link = f"{PUBLIC_APP_URL}/checkout?session={session_id}" if (PUBLIC_APP_URL and session_id) else f"{PUBLIC_APP_URL}/checkout"
+
+        email_id = await send_reminder_email(
+            to=email,
+            firstname=inv.get("firstname") or (inv.get("buyer_name") or "").split(" ")[0] if inv.get("buyer_name") else "",
+            order_number=order_number,
+            items=items,
+            total=float(inv.get("amount") or 0),
+            pay_link=pay_link,
+        )
+        await db.email_sends.insert_one({
+            "id": str(uuid.uuid4()),
+            "kind": "reminder",
+            "email": email,
+            "invoice_id": inv.get("id"),
+            "session_id": session_id,
+            "ts": now.isoformat(),
+            "provider_id": email_id,
+            "ok": bool(email_id),
+        })
+        if email_id:
+            sent += 1
+        else:
+            failed += 1
+    return {
+        "ok": True,
+        "found": len(invoices),
+        "sent": sent,
+        "deduped": deduped,
+        "failed": failed,
+    }
 
 
 app.include_router(api_router)
