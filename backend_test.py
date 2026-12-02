@@ -1,6 +1,6 @@
 import requests, json, sys
 
-BASE = "https://ola-portugues-20--7urm5x6q.preview.emergentagent.com/api"
+BASE = "https://projeto-teste-2--1tyycct6.preview.emergentagent.com/api"
 R = []
 
 

@@ -554,7 +554,7 @@ backend:
     status_history:
       - working: true
         agent: "testing"
-        comment: "PASS all. start-checkout 200: session_id, order_number 2027-8392192, total 579.0, pay_link https://ola-portugues-20--7urm5x6q.preview.emergentagent.com/checkout?session=<id>, email_sent:true. Repeat -> email_sent:false,email_deduped:true. Invalid email -> 400 'E-mail inválido'; items [] -> 400 'Carrinho vazio'. GET session 200 with id,order_number,email,firstname,lastname,items,total,status=pending_payment,ts; no _id/ip. Unknown id -> 404. Smoke: GET /api/ 200, admin login donas 200 (token), pix-settings 200. Note (not blocking): repeat start-checkout still creates a new checkout_sessions doc each call (only email deduped). Test records left in db: checkout_sessions for delivered@resend.dev, email_sends rows (not deleted; rate-limit state)."
+        comment: "PASS all. start-checkout 200: session_id, order_number 2027-8392192, total 579.0, pay_link https://projeto-teste-2--1tyycct6.preview.emergentagent.com/checkout?session=<id>, email_sent:true. Repeat -> email_sent:false,email_deduped:true. Invalid email -> 400 'E-mail inválido'; items [] -> 400 'Carrinho vazio'. GET session 200 with id,order_number,email,firstname,lastname,items,total,status=pending_payment,ts; no _id/ip. Unknown id -> 404. Smoke: GET /api/ 200, admin login donas 200 (token), pix-settings 200. Note (not blocking): repeat start-checkout still creates a new checkout_sessions doc each call (only email deduped). Test records left in db: checkout_sessions for delivered@resend.dev, email_sends rows (not deleted; rate-limit state)."
 agent_communication:
   - agent: "testing"
     message: "Backend email endpoints all pass (16/16 in /app/backend_test.py). No code modified."

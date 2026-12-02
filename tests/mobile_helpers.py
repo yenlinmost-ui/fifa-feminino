@@ -1,5 +1,5 @@
 import json, os
-BASE = "https://ola-portugues-20--7urm5x6q.preview.emergentagent.com"
+BASE = "https://projeto-teste-2--1tyycct6.preview.emergentagent.com"
 OUT = "/app/.screenshots"
 os.makedirs(OUT, exist_ok=True)
 USER = {"firstname": "Higor", "lastname": "Silva", "email": "higor@test.com", "country": "BRA", "language": "pt-BR"}
