@@ -180,7 +180,7 @@ async def get_status_checks(limit: int = Query(20, ge=1, le=100)):
 # ---- Admin auth ----
 @api_router.post("/admin/login")
 async def admin_login(body: LoginBody):
-    if body.username != ADMIN_USER or body.password != ADMIN_PASS:
+    if (body.username or "").strip().lower() != ADMIN_USER.lower() or body.password != ADMIN_PASS:
         raise HTTPException(status_code=401, detail="Credenciais inválidas")
     token = secrets.token_urlsafe(32)
     expires = datetime.now(timezone.utc) + timedelta(days=7)

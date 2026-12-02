@@ -29,6 +29,32 @@ function randomPixCode(amount, pixKey = "", beneficiary = "FIFA WWC 2027", city 
 }
 
 /* ---------- Progress stepper ---------- */
+/* Small delayed-action button with a built-in 1s spinner */
+function DelayedButton({ onAction, className, disabled, dataTestId, children, delay = 1000, style }) {
+  const [loading, setLoading] = useState(false);
+  const handle = () => {
+    if (loading || disabled) return;
+    setLoading(true);
+    setTimeout(() => {
+      try { onAction && onAction(); } finally { setLoading(false); }
+    }, delay);
+  };
+  return (
+    <button
+      type="button"
+      className={className}
+      disabled={disabled || loading}
+      data-testid={dataTestId}
+      onClick={handle}
+      style={style}
+      aria-busy={loading || undefined}
+    >
+      {loading ? <span className="ck-spinner" aria-hidden="true" /> : null}
+      <span className={loading ? "ck-btn-text-loading" : ""}>{children}</span>
+    </button>
+  );
+}
+
 function Stepper({ current }) {
   const steps = [
     { num: 1, label: "Resumo" },
@@ -133,12 +159,20 @@ function StepSummary({ items, onContinue }) {
                 <div className="ck-totalbar-value" data-testid="ck-total-summary">{formatBRL(total)}</div>
               </div>
               <div className="ck-totalbar-actions">
-                <button type="button" className="ck-btn ck-btn-outline" onClick={() => navigate("/ingressos")}>
+                <DelayedButton
+                  className="ck-btn ck-btn-outline"
+                  onAction={() => navigate("/ingressos")}
+                  dataTestId="ck-continue-shopping"
+                >
                   Continuar comprando
-                </button>
-                <button type="button" className="ck-btn ck-btn-primary" data-testid="ck-continue-to-payment" onClick={onContinue}>
+                </DelayedButton>
+                <DelayedButton
+                  className="ck-btn ck-btn-primary"
+                  onAction={onContinue}
+                  dataTestId="ck-continue-to-payment"
+                >
                   Ir para o pagamento
-                </button>
+                </DelayedButton>
               </div>
             </div>
           </div>
@@ -204,18 +238,21 @@ function StepPayment({ items, orderNumber, onBack, onConfirmed }) {
         </div>
 
         <div className="ck-pay-actions">
-          <button type="button" className="ck-btn ck-btn-outline" onClick={onBack}>
+          <DelayedButton
+            className="ck-btn ck-btn-outline"
+            onAction={onBack}
+            dataTestId="ck-pay-cancel"
+          >
             Cancelar
-          </button>
-          <button
-            type="button"
+          </DelayedButton>
+          <DelayedButton
             className="ck-btn ck-btn-primary"
             disabled={!canPay}
-            data-testid="ck-pay-now"
-            onClick={() => setPixOpen(true)}
+            onAction={() => setPixOpen(true)}
+            dataTestId="ck-pay-now"
           >
             Pagar agora
-          </button>
+          </DelayedButton>
         </div>
       </div>
       <SecureBox />
@@ -451,11 +488,11 @@ export default function CheckoutPage() {
     );
     out = out.replace(
       "<strong>Escreva a sua própria história.</strong>",
-      "<strong>Último passo. Um país inteiro na torcida.</strong>"
+      ""
     );
     out = out.replace(
       " Escolha três jogos nas diferentes cidades-sede.",
-      " Confira o resumo, pague por PIX e receba a confirmação em instantes."
+      ""
     );
     return out;
   }, []);

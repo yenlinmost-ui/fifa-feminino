@@ -222,34 +222,125 @@
 /* Footer removed; chrome footer from flexHtml is used instead */
 
 /* ===== Checkout page: trim FIFA chrome for finalização ===== */
-/* Shrink the hero section – the giant blue "Finalizar compra" banner was taking the whole viewport */
+/* Slim, full-width, no side padding, no blue, no GO EPIC card, no subtitle */
 .wwc-hero,
 section.wwc-hero,
 div.wwc-hero {
   min-height: 0 !important;
-  padding: 24px 0 20px !important;
+  height: auto !important;
+  padding: 10px 24px !important;
+  margin: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  border-radius: 0 !important;
+  background: #0f1232 !important;
+  border: none !important;
+}
+.wwc-hero *,
+section.wwc-hero *,
+div.wwc-hero * {
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+.wwc-hero-inner,
+.wwc-hero > .container,
+.wwc-hero .container {
+  padding-left: 24px !important;
+  padding-right: 24px !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  width: 100% !important;
+}
+.wwc-hero a.wwc-back,
+.wwc-hero .wwc-back {
+  color: #cbd5e1 !important;
+  font-size: 12px !important;
+  margin-bottom: 4px !important;
+  display: inline-block !important;
+  text-decoration: none !important;
 }
 .wwc-hero-title,
 h1.wwc-hero-title {
-  font-size: clamp(22px, 2.6vw, 34px) !important;
+  font-size: clamp(16px, 1.8vw, 22px) !important;
   line-height: 1.15 !important;
-  margin: 4px 0 6px !important;
+  margin: 2px 0 !important;
+  color: #fff !important;
+  font-weight: 800 !important;
+  display: block !important;
+  visibility: visible !important;
 }
 .wwc-hero-sub,
 .wwc-hero p,
-.wwc-hero-lead { font-size: clamp(13px, 1.2vw, 15px) !important; margin: 0 !important; }
-.wwc-hero .wwc-hero-badge,
-.wwc-hero img { max-height: 110px !important; }
-.wwc-hero-inner { padding: 14px 0 !important; }
+.wwc-hero-lead,
+.wwc-hero strong { display: none !important; }
 
-/* Hide the "Finalize a sua compra nos próximos 19 minutos" countdown alert */
+/* Remove decorative hero image/GO EPIC/FIFA Women's badge */
+.wwc-hero .wwc-hero-media,
+.wwc-hero-media,
+.wwc-hero-badge,
+.wwc-hero img,
+.wwc-hero picture,
+.wwc-hero svg,
+.wwc-hero-art,
+.wwc-hero-pass,
+.wwc-hero-ticket,
+.wwc-hero-pack { display: none !important; }
+
+/* Hide countdown alert */
 .wrCountdownMsg,
 .wrCountdown,
 .wrCountdownWrap,
 .countdown_seconds,
 [class*="wrCountdown"] { display: none !important; }
 
-/* Hide the On Location / MATCHDAY hospitality banner image on checkout */
+/* Hide hospitality banner */
 .wwc-hosp-img,
 a.wwc-hosp-img,
 .wwc-hosp-img--wide { display: none !important; }
+
+/* Remove any dark/navy "gap" bar between the content and the FIFA footer. */
+.wwc-separator,
+.wwc-divider,
+.wwc-gap,
+.wwc-bottom-bar,
+.wwc-cta-bar,
+.wwc-cart-bar,
+.pf-cart-foot,
+.pf-cart-float,
+#pf-cart-foot,
+.wwc-sticky-bar,
+.wwc-fixed-bar,
+.wwc-footer-bar { display: none !important; }
+
+/* Page background neutral between content and footer */
+.wwc-page,
+.wwc-main,
+main,
+.wwc-content { background: #fdf4e7 !important; }
+
+/* Kill any top border/margin of the FIFA footer that could look like a black line */
+footer,
+.wwc-footer,
+.ts15-footer { margin-top: 0 !important; border-top: 0 !important; }
+
+
+/* Button spinner (1s loading feedback) */
+.ck-spinner {
+  display: inline-block;
+  width: 14px; height: 14px;
+  border: 2px solid rgba(255,255,255,0.4);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: ck-spin 0.8s linear infinite;
+  vertical-align: -2px;
+  margin-right: 8px;
+}
+.ck-btn-outline .ck-spinner {
+  border: 2px solid rgba(15,18,50,0.25);
+  border-top-color: #0f1232;
+}
+.ck-btn[aria-busy="true"] { opacity: 0.9; cursor: wait; }
+.ck-btn-text-loading { opacity: 0.85; }
+@keyframes ck-spin { to { transform: rotate(360deg); } }
